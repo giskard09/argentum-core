@@ -199,6 +199,29 @@ public v2 announcement) is tracked outside this spec document — see
 
 > **Conversion note:** The W3C CG ai-agent-protocol discussion (issue #34) established epoch-millisecond integer as the application-layer canonical representation for timestamp. The `action_ref` preimage carries an RFC 3339 string, not the integer. Implementations holding epoch-ms integers MUST convert to RFC 3339 UTC with three-digit millisecond precision before hashing. Implementations that hash the epoch-ms integer directly (without conversion) will produce a different digest and are not conformant with this spec.
 
+## Definition history — what each published revision says
+
+The field definitions above are the current text. They are not the text of every published revision, and a vector, fixture or implementation is judged against the revision it pins: the `action-ref-v1-jcs-sha256` conformance vector set pins tag `action-ref-v1.0` (its `spec` field). This section lists what changed, so nobody has to diff the revisions to find out. Published revisions: tag `action-ref-v1.0` (2026-05-23), tag `action-ref-v2.0` (2026-07-30), [draft-etcheverry-action-ref-04](https://datatracker.ietf.org/doc/draft-etcheverry-action-ref/) (2026-10-23), and `main`.
+
+**Unchanged: the v1 derivation.** The Derivation code is identical at `action-ref-v1.0` and on `main`, and the four positive vectors of the frozen v1 set recompute to their published digests with the reference implementation on `main` (`plugins/agt_evidence_anchor/action_ref.py`). A preimage inside the current domain gets the same `action_ref` under every revision.
+
+**Changed: meaning of two fields.**
+
+| Field | `action-ref-v1.0` | From 2026-06-03 (spec v1.1; in `action-ref-v2.0`, draft-04 and `main`) |
+|---|---|---|
+| agent_id | "Stable identifier for the agent (DID, username, or opaque string)" | The executing agent at issuance time, after full delegation resolution. `action-ref-v2.0` and `main` add "Not the original delegator; not a display label"; draft-04 does not carry that sentence. |
+| scope | "Declared authorization boundary — what the agent was allowed to do, not what it did" | The terminal executing agent's requested-intent scope at the point of action. |
+
+**Changed: the domain (what a verifier accepts before hashing).**
+
+- Non-ASCII values: `action-ref-v1.0` said to use an RFC 8785 library for them. Since 2026-07-03 they are outside the profile and a verifier returns `OUT_OF_PROFILE_DOMAIN`.
+- Empty `scope`: `action-ref-v1.0` stated contradictory policies (see the erratum at the top of this file); `action-ref-v2.0` allowed `""`; since 2026-08-15 (issue #48) it is rejected.
+- Epoch-millisecond timestamps: rejected by the reference implementation since 2026-08-25 (PR #62); the Conversion note above already required conversion to RFC 3339.
+
+`action_type` and `timestamp` differ only in wording between this file and draft-04; their meaning has not changed.
+
+**Open:** how a ref derived without a known executor should be identified, and whether the `agent_id` wording should be aligned across revisions ([#202](https://github.com/giskard09/argentum-core/issues/202)).
+
 ## Boundary — what this proves, and what it does not
 
 `action_ref` proves that the four preimage fields hash consistently: any party holding
