@@ -42,6 +42,17 @@ CONTRACT = {
             "\\uXXXX. Numbers follow ECMA-262 Number::toString (ECMA-262 "
             "7.1.12.1), not Python's float repr."
         ),
+        "served_bytes_exception": (
+            "The bytes served at public_path are JCS except for an integer "
+            "outside +/-(2^53-1), which is emitted literally with its exact "
+            "digits. RFC 8785 numbers are doubles and jcs.py refuses such an "
+            "integer, so that token is not JCS and the document as a whole "
+            "cannot be re-canonicalized by jcs.py. One occurs: the "
+            "delegation-chain-ref vector whose chain carries 9007199254740993 "
+            "(2^53 + 1) to show that the chain cannot be canonicalized. The "
+            "file is not hash-stable across versions as a JCS document; "
+            "recompute each set's own digests, not this file's bytes."
+        ),
     },
     "hash_algorithm": "SHA-256",
     "digest_derivation": {

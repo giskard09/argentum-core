@@ -783,19 +783,51 @@ def well_known_mcp_manifest():
     }
     return _jcs_response(manifest)
 
+def _jcs_bytes_oop_int_verbatim(text: str) -> bytes:
+    """JCS (jcs.py) bytes of the JSON in `text`, except that an integer outside
+    +/-(2^53-1) is emitted literally, with its exact digits.
+
+    jcs.py refuses such an integer on purpose (RFC 8785 numbers are doubles) and
+    is not changed here. The export carries one deliberately (the
+    delegation-chain-ref vector whose point is that the chain cannot be
+    canonicalized), so the bytes are NOT JCS at that token: everything else is.
+    Each such integer is swapped for a unique placeholder string, the document is
+    encoded by jcs.py, and the placeholder is replaced by the original digits.
+    """
+    oop: dict[str, str] = {}
+
+    def _parse_int(digits: str):
+        n = int(digits)
+        if -(2**53 - 1) <= n <= 2**53 - 1:
+            return n
+        token = f"__oop_int_{len(oop)}_{uuid.uuid4().hex}__"
+        oop[token] = str(n)
+        return token
+
+    body = jcs_bytes(json.loads(text, parse_int=_parse_int), ensure_ascii=False)
+    for token, digits in oop.items():
+        quoted = b'"' + token.encode() + b'"'
+        if body.count(quoted) != 1:
+            raise ValueError("out-of-profile integer placeholder not found exactly once")
+        body = body.replace(quoted, digits.encode())
+    return body
+
+
 @app.get("/.well-known/conformance-vectors.json")
 def well_known_conformance_vectors():
-    """Public conformance vector export — 61 sets + contract + recomputation_procedure.
+    """Public conformance vector export: every set + contract + recomputation_procedure.
 
     Built by examples/conformance/build_conformance_vectors.py (wraps
     build_export.py's aggregation with the discovery convention from
-    A2A#1628 — Douglas Borthwick / Kenneives-CTEF). Served JCS-canonical
-    so raw bytes == canonicalized bytes, same pattern as the other
-    /.well-known/ routes.
+    A2A#1628 — Douglas Borthwick / Kenneives-CTEF). Served as JCS (RFC 8785)
+    bytes EXCEPT for an integer outside +/-(2^53-1), which is emitted literally
+    (see _jcs_bytes_oop_int_verbatim): the export carries one on purpose, so
+    these bytes are JCS except at that token, and that integer cannot be
+    canonicalized under RFC 8785.
     """
     path = Path(__file__).parent / "examples" / "conformance" / "conformance-vectors.json"
-    data = json.loads(path.read_text())
-    return _jcs_response(data)
+    return Response(content=_jcs_bytes_oop_int_verbatim(path.read_text()),
+                    media_type="application/json")
 
 @app.get("/docs/integration", response_class=HTMLResponse)
 def integration_guide():
