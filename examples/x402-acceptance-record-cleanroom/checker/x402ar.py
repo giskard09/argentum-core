@@ -37,7 +37,7 @@ def keccak256(b: bytes) -> bytes:
     return h.digest()
 
 
-_B64U = re.compile(r"^[A-Za-z0-9_-]*$")
+_B64U = re.compile(r"^[A-Za-z0-9_-]*\Z")
 
 
 def b64u_decode_canonical(s):
