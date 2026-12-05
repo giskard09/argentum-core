@@ -1,0 +1,11 @@
+FREEZE — x402 acceptance record v0 clean-room checker
+frozen at: 2026-12-05T16:51:54Z, before the first run against vectors.json
+self-test before freeze: checker/selftest.py, 0 failures (no vectors.json involved)
+
+SHA-256 of the frozen sources:
+3aa5fcaecbe1015a62b854f30844bee2c3cfe1777b673ca5e8dc568ab905b7cd  x402ar.py
+3d6dcf4a16cb266ff95e2381f930c51f5e559e941afba1760e7e08bcd73a472e  run.py
+e6ea5b9641f472388f88f605a529e4144f18324ac6780c4d836b3f78efcd4866  selftest.py
+01b3605edbfafc06cb8a54899213db7295668da3bdd4a387863ec3caabbebdd9  ../AMBIGUITIES.md
+
+The freeze commit is the commit that adds this file (see README.md). After it, checker logic is not changed to fit vectors; any correction goes in a separate r1 with diff and reason, and both scores are reported.
