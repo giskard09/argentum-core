@@ -1,0 +1,36 @@
+FREEZE — x402 acceptance record v0 clean-room checker
+frozen at: 2026-12-05T16:51:54Z, before the first run against vectors.json
+self-test before freeze: checker/selftest.py, 0 failures (no vectors.json involved)
+
+SHA-256 of the frozen sources:
+3aa5fcaecbe1015a62b854f30844bee2c3cfe1777b673ca5e8dc568ab905b7cd  x402ar.py
+3d6dcf4a16cb266ff95e2381f930c51f5e559e941afba1760e7e08bcd73a472e  run.py
+e6ea5b9641f472388f88f605a529e4144f18324ac6780c4d836b3f78efcd4866  selftest.py
+01b3605edbfafc06cb8a54899213db7295668da3bdd4a387863ec3caabbebdd9  ../AMBIGUITIES.md
+
+The freeze commit is the commit that adds this file (see README.md). After it, checker logic is not changed to fit vectors; any correction goes in a separate r1 with diff and reason, and both scores are reported.
+
+---
+ADDENDUM (written 2026-12-05 after the run, at the request of the reviewing session; nothing above is changed)
+
+Frozen checker
+  commit:            47698562c01ee79f98c4d11512b9333c49891685 (adds this file; committed 2026-12-05T16:51:54Z)
+  frozen at (UTC):   2026-12-05T16:51:54Z
+  x402ar.py sha256:  3aa5fcaecbe1015a62b854f30844bee2c3cfe1777b673ca5e8dc568ab905b7cd
+
+Frozen results (first and only run of the frozen checker)
+  file:              results.json
+  sha256:            391c8143a9869bb9b8f3030a9e2bae6f00cfb932816bf44d77ee6f87e05e0f91
+  written (UTC):     2026-12-05T16:51:57Z (file mtime); committed in 8ea5270c492c98ef01c865f24fe1d7e6f06c97ee (2026-12-05T16:54:56Z)
+  score:             127/127, statementId 89/89
+  reproducible:      regenerated from `git archive 4769856` with run.py: byte-identical (same sha256). The output
+                     has no timestamps; it depends only on the checker and vectors.json.
+
+r1 (see R1.md)
+  commit:            08c90b646ce189c9d57ce7fbfd19915e6d15a261 (2026-12-05T16:54:56Z)
+  x402ar.py sha256:  see R1.md
+  results-r1.json:   sha256 391c8143a9869bb9b8f3030a9e2bae6f00cfb932816bf44d77ee6f87e05e0f91, written 2026-12-05T16:54:15Z
+                     byte-identical to the frozen results.json: r1 changes no output.
+
+Note: the results hashes were not in the freeze commit (the results did not exist yet). This addendum records them
+afterwards; the git history (commit 8ea5270) is what dates the frozen results.
