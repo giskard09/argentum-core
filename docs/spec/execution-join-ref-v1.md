@@ -1,11 +1,23 @@
 # execution-join-ref-v1
 
-**Version:** 1.3
+**Version:** 1.4
 
 An execution join binds the outcome of a tool call back to the exact guardrail
 decision that authorized it. Four identifiers form a chain; each is a
 SHA-256(JCS(canonical preimage)) computed at the moment described, not at
 record time.
+
+**v1.4 (2026-12-06, additive):** `output_hash` now says which bytes it is
+computed over. Until this version the spec named the field but not its
+input, so two emitters hashing the same logical result with different byte
+rules (the stored bytes, or the JCS form of a JSON value) produced
+different digests, and nothing in the record said which rule was used. A
+field-level mapping between two such records needs the byte rule stated
+(`google-agentic-commerce/AP2#290`, comment 7462753095). The default is now the exact bytes of the
+result as stored or received; an emitter that hashes another form declares
+it in a new optional field, `output_hash_rule`, which enters `result_id`'s
+hash only when present. No existing `result_id`, vector or verdict changes.
+See "`output_hash`: which bytes (v1.4)" below.
 
 **v1.3 (2026-11-07, additive):** astrogilda/Sankalp ran `probityai/
 agent-evidence-vectors`' `authority-at-dispatch/v1` corpus (8 ordered checks,
@@ -72,7 +84,8 @@ from its retry.
 **result_id** — terminal outcome of the attempt. Its JCS preimage must include
 `attempt_id`. A verifier that receives two records with the same result_id but
 conflicting `outcome` fields must reject both: the registry cannot contain two
-terminal states for one attempt.
+terminal states for one attempt. Its `output_hash` is the SHA-256 of the
+result's bytes under the rule in "`output_hash`: which bytes (v1.4)" below.
 
 **proof_ref** — optional. Compact reference to evidence attached to the original
 attempt. The preimage must include `attempt_id` of the original, not of any
@@ -163,7 +176,8 @@ above resolve to the current docs.
   "outcome": "completed | failed | cancelled",
   "output_hash": "<sha256-hex>",
   "ts_ms": <integer>,
-  "version": "execution-join-ref-v1"
+  "version": "execution-join-ref-v1",
+  "output_hash_rule": "<string, optional, v1.4>"
 }
 
 // proof_ref (optional)
@@ -175,6 +189,44 @@ above resolve to the current docs.
   "version": "execution-join-ref-v1"
 }
 ```
+
+## `output_hash`: which bytes (v1.4)
+
+`output_hash` is the lowercase hex SHA-256 of the exact bytes of the result
+as they were stored or received, without parsing or re-serializing them.
+This is the default, and a `result_id` preimage without `output_hash_rule`
+means exactly this.
+
+An emitter that hashes any other form of the result MUST declare it in
+`output_hash_rule`, an optional string in the `result_id` preimage:
+
+| `output_hash_rule` | `output_hash` is SHA-256 of |
+|---|---|
+| absent, or `raw-bytes` | the exact bytes of the result as stored or received (default) |
+| `jcs-rfc8785` | the UTF-8 bytes of the RFC 8785 JCS serialization of the result, parsed as a JSON value |
+
+The field follows the pattern of `hash_algo` and `preimage_format` in
+[`action-ref.md`](./action-ref.md) ("Canonical receipt envelope — v1.0"): it names
+how the digest was produced, so a reader does not have to guess. It is not
+a `canonicalization_profile_id`: the profiles above fix numeric domains for
+this spec's own preimages, which a result's JSON value need not meet. Other values are not defined by this version; a
+verifier that meets one MUST NOT assume a rule for it.
+
+Like the v1.3 fields of `decision_id`, `output_hash_rule` enters the
+`result_id` hash only when present, so every `result_id` minted before v1.4
+hashes exactly as before. An emitter that writes `raw-bytes` explicitly gets
+a different `result_id` from one that omits it for the same result; both are
+valid, because `result_id` is recomputed from the preimage as sent.
+
+`post_commit_observation.observed_hash` (see "Post-commit divergence" below)
+MUST be computed under the same rule as the `output_hash` of the `result_id`
+it binds. A mismatch between digests taken under different rules says
+nothing about whether the result changed.
+
+What this does not do: it does not make the result itself available, and
+it does not say whether the bytes hashed are the bytes a consumer received.
+A verifier without the result can check only that `result_id` binds the
+declared `output_hash` and rule.
 
 ## Gap — delegation, revocation and freshness (v1.3)
 
@@ -357,7 +409,7 @@ execution-join-ref/horizon-shield-pilot-case-e/README.md`.
 
 **The rule:** `post_commit_consistency` holds when `post_commit_observation
 .observed_hash` equals the `output_hash` declared in that `result_id`'s own
-preimage. It fails when they differ — this is `POST_COMMIT_DIVERGENCE`.
+preimage, both computed under that `result_id`'s `output_hash_rule` (v1.4). It fails when they differ — this is `POST_COMMIT_DIVERGENCE`.
 
 **This does not retroactively change anything about the original record.**
 `canonical_envelope`, `chain_integrity`, `no_duplicate_attempt`,
