@@ -71,7 +71,16 @@ Revocation does not mutate the original trail record. It creates a new trail rec
 
 **3. revoked_action_ref, when present, links back to the delegation**
 
-When present, the `revoked_action_ref` field inside the revocation artifact references the `action_ref` of the trail record that used the now-revoked delegation. This creates a verifiable link: a verifier can walk delegation → action → revocation without external lookups. An artifact carrying only `revoked_delegation_ref` (see ["`revoked_delegation_ref` (additive, optional)"](#revoked_delegation_ref-additive-optional) below) has no `revoked_action_ref` for this invariant to check.
+When present, the `revoked_action_ref` field inside the revocation artifact references the `action_ref` of the trail record that used the now-revoked delegation. Because `revoked_action_ref` enters the artifact's hash, the link from the revocation to that action is fixed by `revocation_ref`.
+
+The link from that action to the delegation is not. `delegation_ref` is carried in the trail envelope and does not enter the action preimage ([`delegation-ref.md`](./delegation-ref.md), invariant 1), so `action_ref` alone does not say which delegation the action used. To walk delegation → action → revocation, a verifier needs more than the hashes:
+
+- the trail record of the action, carrying both `action_ref` and `delegation_ref`;
+- evidence that this record was committed, and when, from something the producer does not control (for example, inclusion in a log the producer cannot rewrite);
+- the delegation artifact, recomputed to that `delegation_ref`;
+- a matching `scope` between the delegation artifact and the action preimage ([`delegation-ref.md`](./delegation-ref.md), invariant 3, SHOULD).
+
+Without these, the action → delegation step stays an unresolved reference. A revocation artifact that names the delegation directly with `revoked_delegation_ref` avoids this indirection. An artifact carrying only `revoked_delegation_ref` (see ["`revoked_delegation_ref` (additive, optional)"](#revoked_delegation_ref-additive-optional) below) has no `revoked_action_ref` for this invariant to check.
 
 **4. reason is informational, not normative**
 
