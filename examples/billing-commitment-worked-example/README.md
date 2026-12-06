@@ -35,13 +35,14 @@ It exits 0 only when every line gets the outcome above and the verifier's answer
 
 - **Case 1 and 1b:** a billed line that was not committed before the bill stands out, whether it was never committed or backfilled afterwards. That is a reason to ask the provider, not proof of fraud.
 - A line whose four fields were changed after the commitment recomputes to a different `action_ref` and stands out the same way.
-- An exact duplicate of a billed line gives the same `action_ref`, so an auditor comparing lines can spot the repeat (`cases.py` does not check for repeats). A duplicate with a shifted timestamp gives a new `action_ref` and falls under case 1.
+- An exact duplicate of a billed line gives the same `action_ref`, so an auditor comparing lines can spot the repeat (`cases.py` does not check for repeats). A duplicate with a shifted timestamp gives a new `action_ref`. It falls under case 1 only if no commitment for the shifted record was made before the bill; a provider that also committed the shifted record in time gets a prior commitment for it.
 
 ## What it does not establish
 
 - **Case 2: that the service took place.** A provider willing to commit a false service at the time gets a matching identifier. The record is false but internally consistent, and the verifier gives it the same outcome, with the same shape, as the control. Closing that gap needs evidence from someone other than the provider, such as the patient's confirmation or a record from the equipment, committed independently.
 - **The amount.** It is not one of the four fields, so an inflated price is outside this check.
 - **Anything about the log itself.** Who keeps it, whether it is append-only and who assigns `committed_at` are the assumptions above, not properties this example proves.
+- **Dates.** `cases.py` compares `committed_at` with the bill's `issued_at` as strings and does not validate either. That is correct here only because every value has the same fixed-width form (`YYYY-MM-DDTHH:MM:SS.sssZ`).
 
 ## Files
 
