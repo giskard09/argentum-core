@@ -33,6 +33,28 @@ No new preimage format. A batch is simply a list of `action_ref` values that
 already exist as individual trail records — batching does not change how any
 individual `action_ref` is computed or what it means.
 
+**Leaf encoding.** The leaf hash is SHA-256 of the byte `0x00` followed by the
+32 bytes that the `action_ref`'s 64 lowercase hex characters encode, not of
+those 64 characters as ASCII:
+
+```
+leaf_hash = SHA-256(0x00 || bytes.fromhex(action_ref))   # 33 bytes hashed
+```
+
+Example, computed with `merkle._leaf_hash` from the `action_ref` of
+`examples/conformance/guardrail-provider-v1.fixture.json`
+(`positive_path.step_1_action_ref`):
+
+```
+action_ref = 104812928eb50e0e1ad28f379f8ade03ea0f479ac7abd1bbf9205e9317665c7f
+leaf_hash  = 9499f298ce89938aeb8405be8d35447b7e5900e7e91eb956e534fd659517a376
+```
+
+Hashing the hex text instead, `SHA-256(0x00 || ascii(action_ref))`, gives
+`b42e4c07b7deddc0f3f04025f165f85dc7a11ed158df14c817e06ac2c48f7951`,
+which is not the leaf hash `merkle.py` computes, so a verifier that hashes
+the hex text will not reproduce any root built by `merkle.py`.
+
 ## Tree construction
 
 Implemented in `plugins/agt_evidence_anchor/merkle.py`:
