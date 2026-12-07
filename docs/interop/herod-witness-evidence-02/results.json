@@ -1,0 +1,181 @@
+{
+  "all_pass": true,
+  "draft": "draft-herod-witness-evidence-02",
+  "draft_sha256": "453c4b6624ba9934e44efcc09a741c4b0c40eec51147b3263435b50691beea1b",
+  "event_topic_AuthorizationUsed": "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+  "restate_self_test": {
+    "base64url of 0xAB 0xCD -> 0xabcd": true,
+    "eip3009_ABCdef -> 0xabcdef": true
+  },
+  "vectors": [
+    {
+      "bundle": {
+        "pair_digest": "4c0d3374f85ce2babcb6d4a61ce6b4ddaf7007baf2684fd108a4f54a39556b35",
+        "payload_digest": "0xcef0c1853c3deca9f5ed06fb3d8c7e157d430b1cb65c0c8435a2d27445ccf893",
+        "payment_identifier": "0xb44292df23f1e5c257aa85ceae84b0cc15613f9cb6c9757151709e60258b22d2"
+      },
+      "id": "V1",
+      "label": "our x402 payment 2026-10-27 (draft worked example)",
+      "negative_controls_failed_as_expected": {
+        "N1 signature altered (one bit)": true,
+        "N2a pair_digest as SHA-256(JCS({payment_identifier, payload_digest}))": true,
+        "N2b pair_digest without 0x prefixes": true,
+        "N2c pair_digest with uppercase hex": true,
+        "N3 payment_identifier changed (last hex digit)": true,
+        "N4a other published key (popcorn-time-2026-01)": true,
+        "N4b unrelated P-256 key": true,
+        "N6 signed window edited without re-signing": true,
+        "N7 bundle payment_identifier in uppercase hex": true,
+        "N8 header alg ES384 over a valid signature (ES256 twin passes)": true
+      },
+      "sources": {
+        "pair_digest": "worked example in personal-agent-protocol#70 comment 7452913092",
+        "pair_digest_also_anchored": "0x4c0d3374f85ce2babcb6d4a61ce6b4ddaf7007baf2684fd108a4f54a39556b35",
+        "payload_digest": "AnchorRegistry log topic[1], Base RPC receipt of tx 0x40663181...",
+        "payment_identifier": "AuthorizationUsed nonce, Base RPC receipt of tx 0xc8599161..., block 53154089"
+      },
+      "steps": {
+        "1_payload_digest": {
+          "result": "not_run",
+          "why": "exact bytes not held (payload_disclosed: false)"
+        },
+        "2_pair_digest_from_bundle": {
+          "recomputed": "4c0d3374f85ce2babcb6d4a61ce6b4ddaf7007baf2684fd108a4f54a39556b35",
+          "result": "pass"
+        },
+        "3_signature": {
+          "alg_in_header": "ES256",
+          "es256_valid": true,
+          "kid_in_header": "popcorn-witness-2026-01",
+          "kid_used": "popcorn-witness-2026-01",
+          "protocol_id_allowed_for_key": true,
+          "protocol_id_signed": "POPCORN-WITNESS/2.0",
+          "result": "pass"
+        },
+        "4_signed_values": {
+          "contrast_with_-01_literal_reading_S3a": {
+            "pair_digest": false,
+            "payload_digest": false,
+            "payment_identifier": false
+          },
+          "pair_digest_from_restated_values": "4c0d3374f85ce2babcb6d4a61ce6b4ddaf7007baf2684fd108a4f54a39556b35",
+          "pair_digest_matches": true,
+          "payload_digest_matches": true,
+          "payment_identifier_matches": true,
+          "restated_payload_digest": "0xcef0c1853c3deca9f5ed06fb3d8c7e157d430b1cb65c0c8435a2d27445ccf893",
+          "restated_payment_identifier": "0xb44292df23f1e5c257aa85ceae84b0cc15613f9cb6c9757151709e60258b22d2",
+          "result": "pass",
+          "signed_payload_digest": {
+            "algorithm": "sha-256",
+            "value": "zvDBhTw97Kn17Qb7PYx-FX1DCxy2XAyENaLSdEXM-JM"
+          },
+          "signed_payment_identifier": "eip3009_b44292df23f1e5c257aa85ceae84b0cc15613f9cb6c9757151709e60258b22d2"
+        },
+        "5_time_interval": {
+          "payment_block_time_utc": "2026-10-27T10:38:45Z",
+          "readings": {
+            "T5a interval is well formed and consistent with its own radius and unix time": true,
+            "T5b payment block time falls inside the signed window": true
+          },
+          "result": "pass",
+          "window": {
+            "earliest": "2026-10-27T10:38:33.369Z",
+            "latest": "2026-10-27T10:38:53.369Z"
+          },
+          "witnessed_at_utc": "2026-10-27T10:38:43.369Z"
+        },
+        "6_additional_witnesses": {
+          "result": "not_run",
+          "why": "no additional witness entries in the bundle"
+        },
+        "all_steps_run_pass": true
+      }
+    },
+    {
+      "bundle": {
+        "pair_digest": "bfd3dab83d0f339972571b6607444591ed672e9d5848bba542f31e04dc81e747",
+        "payload_digest": "0x42e9ff58be50a9c358416a9e19ca34dc7be1c33d45eb6488c25280a57a6938cc",
+        "payment_identifier": "0x43be2a4cd7e6a6bc7538153704d7a2d71d771d59ad9cefaa4bbb0332857ee58d"
+      },
+      "id": "V2",
+      "label": "receipt of 2026-10-25 published with its exact words (supplementary)",
+      "negative_controls_failed_as_expected": {
+        "N1 signature altered (one bit)": true,
+        "N2a pair_digest as SHA-256(JCS({payment_identifier, payload_digest}))": true,
+        "N2b pair_digest without 0x prefixes": true,
+        "N2c pair_digest with uppercase hex": true,
+        "N3 payment_identifier changed (last hex digit)": true,
+        "N4a other published key (popcorn-time-2026-01)": true,
+        "N4b unrelated P-256 key": true,
+        "N5 exact bytes altered": true,
+        "N6 signed window edited without re-signing": true,
+        "N7 bundle payment_identifier in uppercase hex": true,
+        "N8 header alg ES384 over a valid signature (ES256 twin passes)": true
+      },
+      "sources": {
+        "pair_digest": "computed here per section 3; no published value exists",
+        "payload_digest": "SHA-256 of the exact words in personal-agent-protocol#37 comment 6406150578, with one trailing LF (reading P1)",
+        "payment_identifier": "AuthorizationUsed nonce, Base RPC receipt of tx 0x8c448d84..., block 53074222"
+      },
+      "steps": {
+        "1_payload_digest": {
+          "readings": {
+            "P1a bytes exactly as shown in the code block": false,
+            "P1b bytes as shown plus one trailing LF": true
+          },
+          "result": "pass"
+        },
+        "2_pair_digest_from_bundle": {
+          "recomputed": "bfd3dab83d0f339972571b6607444591ed672e9d5848bba542f31e04dc81e747",
+          "result": "pass"
+        },
+        "3_signature": {
+          "alg_in_header": "ES256",
+          "es256_valid": true,
+          "kid_in_header": "popcorn-witness-2026-01",
+          "kid_used": "popcorn-witness-2026-01",
+          "protocol_id_allowed_for_key": true,
+          "protocol_id_signed": "POPCORN-WITNESS/2.0",
+          "result": "pass"
+        },
+        "4_signed_values": {
+          "contrast_with_-01_literal_reading_S3a": {
+            "pair_digest": false,
+            "payload_digest": false,
+            "payment_identifier": false
+          },
+          "pair_digest_from_restated_values": "bfd3dab83d0f339972571b6607444591ed672e9d5848bba542f31e04dc81e747",
+          "pair_digest_matches": true,
+          "payload_digest_matches": true,
+          "payment_identifier_matches": true,
+          "restated_payload_digest": "0x42e9ff58be50a9c358416a9e19ca34dc7be1c33d45eb6488c25280a57a6938cc",
+          "restated_payment_identifier": "0x43be2a4cd7e6a6bc7538153704d7a2d71d771d59ad9cefaa4bbb0332857ee58d",
+          "result": "pass",
+          "signed_payload_digest": {
+            "algorithm": "sha-256",
+            "value": "Qun_WL5QqcNYQWqeGco03Hvhwz1F62SIwlKApXppOMw"
+          },
+          "signed_payment_identifier": "eip3009_43be2a4cd7e6a6bc7538153704d7a2d71d771d59ad9cefaa4bbb0332857ee58d"
+        },
+        "5_time_interval": {
+          "payment_block_time_utc": "2026-10-25T14:16:31Z",
+          "readings": {
+            "T5a interval is well formed and consistent with its own radius and unix time": true,
+            "T5b payment block time falls inside the signed window": true
+          },
+          "result": "pass",
+          "window": {
+            "earliest": "2026-10-25T14:16:19.567Z",
+            "latest": "2026-10-25T14:16:39.567Z"
+          },
+          "witnessed_at_utc": "2026-10-25T14:16:29.567Z"
+        },
+        "6_additional_witnesses": {
+          "result": "not_run",
+          "why": "no additional witness entries in the bundle"
+        },
+        "all_steps_run_pass": true
+      }
+    }
+  ]
+}

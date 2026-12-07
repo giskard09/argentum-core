@@ -1,0 +1,336 @@
+
+
+
+
+Network Working Group                                           V. Herod
+Internet-Draft                                              Briarwood AI
+Intended status: Informational                           6 December 2026
+Expires: 9 June 2027
+
+
+    A Witness Record for Agent Handoffs: A Signed Receipt Binding a
+                    Fingerprint to a Witnessed Time
+                    draft-herod-witness-evidence-02
+
+Abstract
+
+   When one agent hands work to another, the record of what was handed
+   over is usually kept by one of the parties to the handoff.  A record
+   kept by a party asks to be trusted.  This document describes a
+   different shape: a witness, a service that is a party to no handoff,
+   receives a fingerprint of the record and returns a signed receipt
+   stating that the fingerprint was received inside a stated time
+   interval.  The receipt, the fingerprint, and the terms it binds are
+   packaged in a bundle that anyone can check offline against the
+   witness's published keys, without asking the witness or either party.
+   The witness attests to one thing only: that a fingerprint arrived in
+   an interval.  It does not attest to authorship, agreement,
+   competence, or completion.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 9 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+
+
+
+
+Herod                      Expires 9 June 2027                  [Page 1]
+
+Internet-Draft              Witness Evidence               December 2026
+
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   2
+   2.  Terminology . . . . . . . . . . . . . . . . . . . . . . . . .   3
+   3.  The Pair Digest . . . . . . . . . . . . . . . . . . . . . . .   3
+   4.  The Receipt . . . . . . . . . . . . . . . . . . . . . . . . .   3
+   5.  The Bundle  . . . . . . . . . . . . . . . . . . . . . . . . .   4
+   6.  Additional Witnesses  . . . . . . . . . . . . . . . . . . . .   4
+   7.  Verification  . . . . . . . . . . . . . . . . . . . . . . . .   5
+   8.  Algorithm Migration . . . . . . . . . . . . . . . . . . . . .   5
+   9.  Security Considerations . . . . . . . . . . . . . . . . . . .   6
+   10. IANA Considerations . . . . . . . . . . . . . . . . . . . . .   6
+   11. Normative References  . . . . . . . . . . . . . . . . . . . .   6
+   12. Informative References  . . . . . . . . . . . . . . . . . . .   6
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .   6
+
+1.  Introduction
+
+   Agents increasingly approve work, hand work to each other, and pay
+   each other.  When a dispute follows, the question is what bytes were
+   presented, and when.  The logs that could answer that question belong
+   to the parties themselves, or to the platforms that host them.  A
+   party cannot witness itself: a record stamped by the party it
+   describes carries no weight with anyone who does not already trust
+   that party.
+
+   The design in this document separates the record from the parties.  A
+   witness stands outside the handoff.  It holds no custody, takes no
+   side, and judges nothing.  It receives a fingerprint, binds it to the
+   payment approval, signs the result with its own key, and publishes
+   that key at a fixed address so any checker can verify the signature
+   without the witness's help or permission.
+
+   This document describes a format that is already in production use.
+   A running witness service issues receipts in this format today, and
+   the format's dated versions [BUNDLE], a validator, and worked
+   examples are published by the operator.
+
+
+
+
+
+Herod                      Expires 9 June 2027                  [Page 2]
+
+Internet-Draft              Witness Evidence               December 2026
+
+
+2.  Terminology
+
+   Witness:  a service that receives fingerprints and issues signed
+      receipts.  The witness is not a party to the handoff it witnesses.
+
+   Payload digest:  the SHA-256 hash of the exact bytes being handed
+      over, printed as text with its 0x prefix, in lowercase hex.
+
+   Payment identifier:  the unique identifier of the payment approval
+      that covers the handoff.  For an EIP-3009 payment, this is the
+      payment's nonce.  It is never a transaction hash or settlement
+      reference.
+
+   Pair digest:  a deterministic commitment binding a payment identifier
+      to a payload digest, defined in Section 3.
+
+   Receipt:  the witness's signed statement that a fingerprint was
+      received inside a stated time interval.
+
+   Bundle:  the package defined in Section 5, carrying everything a
+      checker needs.
+
+3.  The Pair Digest
+
+   The pair digest is computed as:
+
+   pair_digest = SHA-256( payment_identifier : payload_digest )
+
+   The two values enter the hash as printed text, each with its 0x
+   prefix, in lowercase hex, joined by a single colon with no spaces.
+   The construction is deterministic and recomputable by anyone,
+   offline, from the two values alone.  It is a commitment, not an
+   authorization: it binds the payment approval's identifier to the
+   payload digest of the bytes handed over.  The hash by itself
+   establishes neither that a payment settled nor that an approval
+   covered those bytes, and it grants no permission by itself.
+
+4.  The Receipt
+
+   A receipt states that the witness received a stated fingerprint
+   inside a stated time interval, and it is signed with the witness's
+   key.  The signing keys are published at a fixed, well-known address
+   [KEYS], so verification does not depend on the witness being
+   reachable or cooperative at check time.
+
+
+
+
+
+
+
+Herod                      Expires 9 June 2027                  [Page 3]
+
+Internet-Draft              Witness Evidence               December 2026
+
+
+   A receipt does not state that the parties agreed, that the work was
+   done, that the work was done well, or who authored the bytes.
+   Verification of a receipt depends on the checker accepting the
+   witness's key and clock.  A receipt is evidence, not permission.
+
+5.  The Bundle
+
+   The bundle is a JSON document.  Its required fields are:
+
+   referred_by:  who is handing the bundle over, and in what role.
+      Data, not authority.
+
+   task_it_fits:  the kind of handoff this evidence is for, stated by
+      the sender.
+
+   payload_digest:  as defined in Section 2.
+
+   payment_identifier:  as defined in Section 2.
+
+   pair_digest:  as defined in Section 3.
+
+   receipt:  the signed receipt for this record, as issued.
+
+   issuer_keys:  the witness's published keys, or a reference by which
+      they were independently obtained.
+
+   protocol:  the protocol document this bundle follows.
+
+   limits:  the stated limits of the evidence, carried inside the bundle
+      itself.
+
+   Optional fields include the exact bytes inline (preferred for small
+   payloads) or a pointer to them; the signing key identifier, which
+   must resolve uniquely in the published key set; the hash algorithm,
+   named inside the record; and additional witnesses, below.
+
+6.  Additional Witnesses
+
+   A bundle may carry signatures from witnesses other than the issuer.
+   Each additional entry is typed, names its issuer, and carries a
+   message imprint that must equal the bundle's pair digest.  In the
+   current version, the permitted types are timestamps: an RFC 3161
+   [RFC3161] timestamp response, and a detached timestamp envelope for
+   hash-based or future proof formats.  Every additional entry is a
+   statement about time.  The format carries no type for a judgment
+   about content, and no type for an outcome, because no witness in this
+   design attests to either.
+
+
+
+
+Herod                      Expires 9 June 2027                  [Page 4]
+
+Internet-Draft              Witness Evidence               December 2026
+
+
+   Two witnesses over the same fingerprint do not duplicate each other's
+   time.  Each attests to its own interval, and the fingerprint has then
+   stood in two clocks that do not answer to each other.
+
+7.  Verification
+
+   A checker verifies a bundle without contacting the witness:
+
+   1.  Recompute the payload digest from the exact bytes and compare it
+       to the bundle's.
+
+   2.  Recompute the pair digest from the payment identifier and the
+       payload digest, per Section 3.
+
+   3.  Verify the receipt's signature against the witness's published
+       keys.  The receipt is a JWS, signed with ES256 (ECDSA over the
+       P-256 curve with SHA-256); use the published key whose kid
+       matches the JWS header.
+
+   4.  Read the payment identifier and the payload digest out of the
+       receipt's signed payload, and compare each one to the bundle's
+       fields.  Both must match exactly.  Before comparing, restate each
+       signed value in the printed form of the bundle's fields: for an
+       EIP-3009 payment, drop the eip3009_ prefix from the payment
+       identifier, lowercase the hexadecimal that follows, and add the
+       0x prefix, and decode the payload digest from base64url to
+       lowercase hexadecimal with the 0x prefix.  Confirm that the pair
+       digest recomputed per Section 3 from those two restated values
+       equals the bundle's pair digest.
+
+   5.  Check the receipt's stated time interval.
+
+   6.  For each additional witness entry, confirm its imprint equals the
+       pair digest, and verify its proof by that issuer's own method.
+
+   Structural acceptance of a bundle is not cryptographic verification.
+   The bundle's own limits field states what has and has not been
+   verified.
+
+8.  Algorithm Migration
+
+   The bundle names its hash algorithm inside the record, supports
+   multiple independent witnesses over the same fingerprint, and leaves
+   room for proof formats the issuer does not yet run, while keeping
+   prior receipts checkable.  This prepares the format for migration
+   when an algorithm weakens.  It does not make existing receipts
+   survive a break of the algorithms they were issued under.
+
+
+
+
+Herod                      Expires 9 June 2027                  [Page 5]
+
+Internet-Draft              Witness Evidence               December 2026
+
+
+9.  Security Considerations
+
+   A receipt is only as strong as the checker's decision to accept the
+   witness's key and clock.  Different keys do not prove different
+   operators: a second signature strengthens a record only when the
+   second signer is in fact independent, and independence is established
+   by the signer's own public history, not by the signature.  The
+   witness holds no custody of funds, keys, or content belonging to the
+   parties.  The bundle carries data to check, not instructions to obey.
+
+10.  IANA Considerations
+
+   This document has no IANA actions.
+
+11.  Normative References
+
+   [RFC3161]  Adams, C., Cain, P., Pinkas, D., and R. Zuccherato,
+              "Internet X.509 Public Key Infrastructure Time-Stamp
+              Protocol (TSP)", RFC 3161, August 2001,
+              <https://www.rfc-editor.org/rfc/rfc3161>.
+
+12.  Informative References
+
+   [BUNDLE]   Herod, V., "Witness Evidence Bundle, 2026-11-30 version",
+              November 2026, <https://767-2676.com/schemas/witness-
+              evidence-bundle-2026-11-30.json>.
+
+   [KEYS]     Herod, V., "The witness's published signing keys", 2026,
+              <https://767-2676.com/.well-known/popcorn-keys.json>.
+
+Author's Address
+
+   Violet Herod
+   Briarwood AI
+   Email: violet@briarwood.ai
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Herod                      Expires 9 June 2027                  [Page 6]
