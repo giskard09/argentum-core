@@ -80,7 +80,18 @@ def test_explicit_raw_bytes_is_a_different_but_valid_result_id():
 
 def test_spec_states_the_rule():
     text = SPEC.read_text(encoding="utf-8")
-    assert "**Version:** 1.4" in text
+    assert "**Version:** 1.5" in text
+    assert "**v1.4 (2026-12-06, additive):**" in text
     assert '"output_hash_rule": "<string, optional, v1.4>"' in text
     for value in ("`raw-bytes`", "`jcs-rfc8785`"):
         assert value in text
+
+
+def test_join_action_ref_is_not_claimed_as_action_ref_v1():
+    """v1.5: the join's action_ref has its own preimage (actor_id, input_hash,
+    scope, ts_ms), so the spec must not call it the action-ref-v1 value."""
+    text = SPEC.read_text(encoding="utf-8")
+    assert "**Version:** 1.5" in text
+    assert "is the same\n`action_ref` used in `action-ref-v1`" not in text
+    assert "action_ref is the same primitive" not in text
+    assert "it is not the `action_ref` of `action-ref-v1`" in text

@@ -26,7 +26,7 @@ know all four spec names to go find them. This doc is that map.
 | Layer | Question it answers | Spec | Digest field |
 |---|---|---|---|
 | Authorization | What was decided, and on what preimage | [`decision-binding-ref-v1.0.md`](decision-binding-ref-v1.0.md) | `decision_binding_ref` |
-| Execution lineage | Does the terminal outcome trace back to the exact decision that authorized it, through every retry | [`execution-join-ref-v1.md`](execution-join-ref-v1.md) | `action_ref` → `decision_id` → `attempt_id` → `result_id` |
+| Execution lineage | Does the terminal outcome trace back to the exact decision that authorized it, through every retry | [`execution-join-ref-v1.md`](execution-join-ref-v1.md) | join `action_ref` (the join's own identifier, not the `action-ref-v1` value; see v1.5) → `decision_id` → `attempt_id` → `result_id` |
 | Signer trust | Who signed the record, and under what key model (single operator key, agent-held key, TEE attestation, or M-of-N threshold) | [`signing-trust-ref.md`](signing-trust-ref.md) | `signing_trust_ref` |
 | Temporal precedence | Did an external, independently verifiable commitment precede the outcome, not follow it | [`anchoring-precedence-ref-v1.md`](anchoring-precedence-ref-v1.md) | `anchoring_precedence_ref` |
 
@@ -47,6 +47,14 @@ digest in turn, recomputing it, and confirming it names the next one — the
 same single-authority-path pattern used inside
 [`governance-block-join-ref-v1.md`](governance-block-join-ref-v1.md),
 applied here across specs instead of within one.
+
+One limit on that walk: `execution-join-ref-v1`'s `action_ref` is the
+join's own identifier, computed from its own preimage (`actor_id`,
+`input_hash`, `scope`, `ts_ms`), not the four-field `action-ref-v1` value
+(see v1.5 of that spec). A record that names an `action-ref-v1` value does
+not, by that alone, point at a join record; walking from one to the other
+needs both identifiers recorded side by side, and no spec here defines that
+link yet.
 
 Two concrete instances already in this repo's conformance sets show the
 layers in production use, independently of each other:
