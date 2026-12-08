@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed — action-ref 1.3: envelope algorithm fields are not committed; post-quantum considerations (2026-12-08)
+
+- `hash_algo` and `preimage_format` in the canonical receipt envelope are not part of the `action_ref` preimage, so a verifier must not choose a hash function or serialization from them. It reads the derivation from the `action_ref` string (bare lowercase hex = v1, `v2:` = v2). A receipt whose `hash_algo` is not `"sha256"`, or whose `preimage_format` does not name RFC 8785 JCS, is not reported as verified. The earlier sentence saying a switch to BLAKE3 or keccak256 would be handled by `hash_algo` is withdrawn; the tags `action-ref-v1.0` and `action-ref-v2.0` keep it.
+- New section "Post-quantum considerations": the identifier depends only on SHA-256; signatures, the record of who signed and ledger security are out of scope; a hash change is a new derivation with its own marker; an anchored digest keeps its precedence if receipt signatures later become forgeable, as long as the ledger history up to the anchor is not rewritten.
+- Correction in "State vs Identity": `signing-trust-ref-v1` commits to `action_ref` and the signer, not to the receipt envelope; the paragraph said otherwise.
+- Compatibility: no digest, vector or code changes. Every `hash_algo` value in this repository is `"sha256"` and every `preimage_format` names JCS. PR #217, merge `6066005`.
+
+### Changed — execution-join-ref v1.5 errata (2026-12-07)
+
+- The join identifier is the join's own, not an action-ref-v1 `action_ref`. PR #216, merge `4584f76`.
+
 ### Declared — delegation-chain-ref/leaf-screen-halt and revoked-ancestor keep a non-RFC 8785 copy of the verifier (2026-11-26)
 
 - Both subdirectories carry their own copy of the delegation-chain verifier (`384e134`, 2026-06-28; `2c197dc`, 2026-09-01). Its `jcs()` is `json.dumps(sort_keys=True)`, which is not RFC 8785 (key order outside the BMP, number forms). The spec requires RFC 8785. `../verify.py` was brought to it today; these copies are not changed, so their bytes (listed in `../SHA256SUMS`) stay tied to their vectors.
