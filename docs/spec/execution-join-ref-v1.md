@@ -1,11 +1,25 @@
 # execution-join-ref-v1
 
-**Version:** 1.4
+**Version:** 1.5
 
 An execution join binds the outcome of a tool call back to the exact guardrail
 decision that authorized it. Four identifiers form a chain; each is a
 SHA-256(JCS(canonical preimage)) computed at the moment described, not at
 record time.
+
+**v1.5 (2026-12-07, correction, no digest changes):** Until this version
+the Fields section and the "Relationship to existing primitives" note said
+this spec's `action_ref` is "the same `action_ref` used in `action-ref-v1`".
+It is not. The preimage this spec defines (`actor_id`, `input_hash`,
+`scope`, `ts_ms`, `version: "execution-join-ref-v1"`) differs from the
+four-field preimage of `action-ref-v1` (`agent_id`, `action_type`, `scope`,
+`timestamp`), so the two digests differ for the same action. The field
+keeps its name on the wire, and no existing `action_ref`, `decision_id`,
+`attempt_id`, `result_id`, vector or verdict changes; the text now
+describes it as the join's own identifier for the proposed action. This
+spec does not carry or bind an `action-ref-v1` value, so a mapping between
+the two specs should treat them as two identifiers. Reported in
+`NOSAI-Federation/agent-governance-vocabulary#311` (comment 7499287464).
 
 **v1.4 (2026-12-06, additive):** `output_hash` now says which bytes it is
 computed over. Until this version the spec named the field but not its
@@ -67,10 +81,11 @@ rule, which still depends only on `observed_hash` vs. `output_hash`.
 
 ## Fields
 
-**action_ref** — identity of the proposed action, computed from its JCS
-preimage before the tool call crosses the runtime boundary. This is the same
-`action_ref` used in `action-ref-v1`; it is included here so the join contract
-is self-contained.
+**action_ref** — the join's own identifier for the proposed action, computed
+from the JCS preimage below before the tool call crosses the runtime boundary.
+Despite the shared name, it is not the `action_ref` of `action-ref-v1`: the
+preimages differ (see v1.5 above), and the two values are not
+interchangeable.
 
 **decision_id** — the guardrail's decision on that exact preimage. Its JCS
 preimage must include `action_ref`, ensuring the decision binds to one specific
@@ -142,7 +157,7 @@ Currently defined profiles:
 | alias | profile_id (SHA-256 of doc) | canonical form |
 |---|---|---|
 | `jcs-rfc8785-v1` | `f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d` | JSON Canonicalization Scheme (RFC 8785) — decision evidence preimage. `duplicate_keys: REJECT`; `numeric_domain`: safe integers `[0, 2^53-1]` for `ts_ms`, out of range → `OUT_OF_PROFILE_DOMAIN` |
-| `jcs-rfc8785-action-ref-v1` | `bcf8ae8c1105b8b59f892935d076540f54813b0d87c30cab741e4c29847a0cf5` | JSON Canonicalization Scheme (RFC 8785) — action_ref preimage; `timestamp` is `string`, NOT integer. `duplicate_keys: REJECT`; `numeric_domain: not_applicable` (no numeric fields) |
+| `jcs-rfc8785-action-ref-v1` | `bcf8ae8c1105b8b59f892935d076540f54813b0d87c30cab741e4c29847a0cf5` | JSON Canonicalization Scheme (RFC 8785) — the `action-ref-v1` preimage (not this spec's join `action_ref`, see v1.5); `timestamp` is `string`, NOT integer. `duplicate_keys: REJECT`; `numeric_domain: not_applicable` (no numeric fields) |
 
 Also used by [`governance-block-join-ref-v1`](governance-block-join-ref-v1.md)
 (`canonicalization_profile_id: jcs-rfc8785-v1`) — same profile doc, same
@@ -490,8 +505,10 @@ and remains, entirely valid. See `post-commit-divergence-001`.
 
 ## Relationship to existing primitives
 
-- `action-ref-v1` — action_ref is the same primitive; this spec composes it
-  into a multi-step chain.
+- `action-ref-v1` — shares the name and the idea (a digest of the proposed
+  action computed before it runs), not the preimage: the join's `action_ref`
+  is its own identifier (v1.5). This spec does not carry or bind an
+  `action-ref-v1` value.
 - `anchoring-precedence-ref-v1` — optional outer layer; block_time must
   precede result_id ts_ms when anchoring is applied.
 - `release-gate-ref-v1` — the release gate opens on decision_id; the join
