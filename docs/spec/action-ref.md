@@ -1,6 +1,6 @@
 # action_ref — derivation spec
 
-**Version:** 1.3 | **Published:** 2026-05-23 | **Updated:** 2026-06-03 (×2), 2026-07-29 (version negotiation, Domain enforcement), 2026-12-08 (envelope algorithm fields are not committed; post-quantum considerations) | **Stable ref (v1):** [`action-ref-v1.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md) | **Stable ref (v2, domain separation):** [`action-ref-v2.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v2.0/docs/spec/action-ref.md) | **Latest commit:** [96931c9](https://github.com/giskard09/argentum-core/commit/96931c9)
+**Version:** 1.3 | **Published:** 2026-05-23 | **Updated:** 2026-06-03 (×2), 2026-07-29 (version negotiation, Domain enforcement), 2026-12-08 (envelope algorithm fields are not committed; post-quantum considerations) | **Stable ref (v1):** [`action-ref-v1.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md) | **Stable ref (v2, domain separation):** [`action-ref-v2.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v2.0/docs/spec/action-ref.md) | **History:** [commits](https://github.com/giskard09/argentum-core/commits/main/docs/spec/action-ref.md)
 
 **ERRATUM (2026-08-25), tag `action-ref-v1.0` only:** the `scope` field-table row
 in that immutable tag reads, in the same sentence, "Free-form non-empty
@@ -364,20 +364,21 @@ Implementations that emit a receipt referencing this spec SHOULD include the fol
 **Algorithm fields are not committed (added 2026-12-08, no digest changes).** `hash_algo`
 and `preimage_format` are not part of the preimage, and this spec defines no signature over
 the envelope, so `action_ref` does not commit to them: anyone handling the receipt can
-change them without changing the digest. A signature from another layer can cover them
-(`signing-trust-ref-v1` covers the full receipt envelope, see [State vs Identity](#state-vs-identity)),
-but recomputing `action_ref` does not check that signature. A verifier therefore MUST NOT choose a hash function or a
+change them without changing the digest. A signature or envelope hash defined by another
+layer can cover them; `signing-trust-ref-v1`, as specified, commits to `action_ref` and the
+signer, not to these fields. A verifier therefore MUST NOT choose a hash function or a
 serialization from these fields. It selects the derivation from the `action_ref` string
 itself, as described in [Version negotiation](#version-negotiation) (a bare 64-character
-hex string is v1, SHA-256 over JCS; the `v2:` prefix is v2, SHA-256 over the v2 domain
+lowercase hex string is v1, SHA-256 over JCS; the `v2:` prefix is v2, SHA-256 over the v2 domain
 tag followed by JCS). If `hash_algo` is present and is not `"sha256"`, or
 `preimage_format` is present and does not name RFC 8785 JCS (`"jcs-rfc8785"` and
-`"jcs-rfc8785-v1"` both do, and both are used in this repository), the verifier MUST NOT
-report the receipt as verified and MUST NOT recompute with the declared values instead. A different hash function or serialization is
+`"jcs-rfc8785-v1"` both do), the verifier MUST NOT report the receipt as verified. It
+also MUST NOT recompute with the declared values instead. A different hash function or serialization is
 a new derivation with its own marker in the hash string, never a new value of
 `hash_algo` alone. Until this revision, the bullet above said that a switch to BLAKE3 or
 keccak256 would be handled by `hash_algo`; that is withdrawn, because an uncommitted
-algorithm field lets a third party pick a weaker check.
+algorithm field lets a third party pick a weaker check. The tagged texts `action-ref-v1.0`
+and `action-ref-v2.0` keep the old sentence; this revision supersedes it.
 
 ## Gap — revocation and policy rotation
 
@@ -663,7 +664,7 @@ To determine whether an action reached a terminal state, inspect the `terminal` 
 
 **Why this separation matters:** `action_ref` binds identity (the four preimage fields). State is a property of the execution record, not of the action itself. Mixing them would mean an in-progress and a completed receipt of the same action compute different identifiers, which breaks cross-system correlation — a verifier holding a terminal receipt would be unable to match it against an in-progress anchor from a different system.
 
-**The signing layer closes the gap:** `signing-trust-ref-v1` covers the full receipt envelope, including the `terminal` field and any other state fields. An attacker cannot swap a terminal receipt for an in-progress one without invalidating the signature. `action_ref` anchors identity; the signed envelope anchors state.
+**The signing layer closes the gap, if it covers the state fields:** a signature or envelope hash over the receipt that includes the `terminal` field and any other state fields prevents swapping a terminal receipt for an in-progress one. `signing-trust-ref-v1`, as specified, commits to `action_ref` and the signer, not to those fields; until 2026-12-08 this paragraph said it covered the full receipt envelope, which its preimage does not. `action_ref` anchors identity; a signature over the envelope anchors state.
 
 **Conformance:** vector `same_action_ref_different_state` in `examples/conformance/near-miss-v1/near-miss-v1.fixture.json` documents this property with byte-verified hashes and `expected_result: KNOWN_DESIGN_PROPERTY`.
 
@@ -676,10 +677,11 @@ requirement on implementations.
   digest of a JCS serialization (v2 prepends its domain tag). It has no signature, so breaking elliptic-curve or RSA
   signatures does not by itself let anyone produce a different preimage for an existing
   `action_ref`. Generic quantum search reduces the cost of a second-preimage search on
-  SHA-256 from about 2^256 to about 2^128 operations; this spec does not claim a margin
-  beyond that.
-- **What this spec does not cover.** Signatures over receipts or envelopes, the keys that
-  produce them ([`signing-trust-ref.md`](signing-trust-ref.md)), and the security of a
+  SHA-256 from about 2^256 to about 2^128 quantum evaluations of SHA-256; this spec does
+  not claim a margin beyond that. Collision resistance is also assumed, for the party that
+  computed the value; this spec does not claim a quantum margin for collisions.
+- **What this spec does not cover.** Signatures over receipts or envelopes, the record of
+  who signed them ([`signing-trust-ref.md`](signing-trust-ref.md)), and the security of a
   ledger an `action_ref` is anchored on are outside this spec. A post-quantum migration of
   those layers is theirs to declare. This spec does not make a signed receipt
   post-quantum.
@@ -691,7 +693,8 @@ requirement on implementations.
   [`anchoring-precedence-ref-v1.md`](anchoring-precedence-ref-v1.md) and
   [`batch-anchor.md`](batch-anchor.md)) is evidence that its preimage was committed by the
   time of the anchor. That evidence does not depend on any signature over the receipt, so
-  it is not undone if such signatures later become forgeable. It does depend on the
+  it is not undone if such signatures later become forgeable. It does not by itself show
+  who anchored it. It does depend on the
   ledger's history up to the anchor not being rewritten, and, like any anchor of a value
   computable in advance, it proves commitment by that time, not that the action happened.
 
