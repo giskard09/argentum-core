@@ -1,6 +1,6 @@
 # action_ref — derivation spec
 
-**Version:** 1.3 | **Published:** 2026-05-23 | **Updated:** 2026-06-03 (×2), 2026-07-29 (version negotiation, Domain enforcement), 2026-12-08 (envelope algorithm fields are not committed; post-quantum considerations) | **Stable ref (v1):** [`action-ref-v1.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md) | **Stable ref (v2, domain separation):** [`action-ref-v2.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v2.0/docs/spec/action-ref.md) | **History:** [commits](https://github.com/giskard09/argentum-core/commits/main/docs/spec/action-ref.md)
+**Version:** 1.3 | **Published:** 2026-05-23 | **Updated:** 2026-06-03 (×2), 2026-07-29 (version negotiation, Domain enforcement), 2026-12-08 (envelope algorithm fields are not committed; post-quantum considerations), 2026-12-08 (follow-up: preimage_format wording; signed anchor records) | **Stable ref (v1):** [`action-ref-v1.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md) | **Stable ref (v2, domain separation):** [`action-ref-v2.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v2.0/docs/spec/action-ref.md) | **History:** [commits](https://github.com/giskard09/argentum-core/commits/main/docs/spec/action-ref.md)
 
 **ERRATUM (2026-08-25), tag `action-ref-v1.0` only:** the `scope` field-table row
 in that immutable tag reads, in the same sentence, "Free-form non-empty
@@ -359,7 +359,7 @@ Implementations that emit a receipt referencing this spec SHOULD include the fol
 
 - `packet_version` — forward-compat anchor. v1 verifiers can explicitly reject unknown versions rather than fail silently.
 - `hash_algo` — makes receipts self-describing for a reader. It does not select the derivation: see "Algorithm fields are not committed" below.
-- `preimage_format: "jcs-rfc8785"` — unambiguously identifies the serialization. Any verifier can recompute the action_ref from the preimage fields using RFC 8785 without trusting the emitter.
+- `preimage_format: "jcs-rfc8785"` — names the serialization for a reader; it does not select it (see "Algorithm fields are not committed" below). Any verifier can recompute the action_ref from the preimage fields using RFC 8785 without trusting the emitter.
 
 **Algorithm fields are not committed (added 2026-12-08, no digest changes).** `hash_algo`
 and `preimage_format` are not part of the preimage, and this spec defines no signature over
@@ -697,6 +697,12 @@ requirement on implementations.
   who anchored it. It does depend on the
   ledger's history up to the anchor not being rewritten, and, like any anchor of a value
   computable in advance, it proves commitment by that time, not that the action happened.
+  This holds when the anchor's external record is a ledger entry (an on-chain transaction
+  or a Bitcoin OpenTimestamps proof). If the external record is itself signed (a
+  timestamp authority's token, or a signed inclusion proof such as a SCITT receipt), the
+  evidence depends on that signature and falls under "What this spec does not cover"
+  above. The `admission_invariant` of `anchoring-precedence-ref-v1` is checked with JWS
+  signatures and falls under it too.
 
 ---
 
