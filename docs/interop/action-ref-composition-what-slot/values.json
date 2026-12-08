@@ -20,7 +20,7 @@
     "requested_at_unconverted": "OUT_OF_PROFILE_DOMAIN"
   },
   "subject_digest_as_stated": {
-    "source": "expected.json canonical_preimages.capsule_id (read, not recomputed)",
+    "source": "subject_digest member inside the canonical_preimages.capsule_id preimage in expected.json (read, not recomputed)",
     "value": "8cf0c36ee36a7b98f2ea7c39251ec4faa337393a8c2e14443c12783e3f51623d"
   }
 }

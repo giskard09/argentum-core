@@ -63,7 +63,7 @@ print(json.dumps({
         "requested_at_unconverted": raw,
     },
     "subject_digest_as_stated": {
-        "source": "expected.json canonical_preimages.capsule_id (read, not recomputed)",
+        "source": "subject_digest member inside the canonical_preimages.capsule_id preimage in expected.json (read, not recomputed)",
         "value": stated[0],
     },
 }, indent=2))

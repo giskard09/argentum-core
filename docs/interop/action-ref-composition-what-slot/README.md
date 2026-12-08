@@ -67,8 +67,10 @@ chosen for this note (not defined by either project):
 
 - `action_ref` (v1), computed with the reference implementation:
   `11a66f0e72e38fb92fa1ecdfd4f1745e71744cf3fc7dc7d7f09144362886c3d7`
-- `subject_digest`, as stated by the vector (read from `expected.json`,
-  `canonical_preimages.capsule_id`, not recomputed here):
+- `subject_digest`, as stated by the vector: the `subject_digest` member
+  inside the `canonical_preimages.capsule_id` preimage in `expected.json`
+  (read, not recomputed here); the vectors' `README.md` states the same
+  value (l.20-22):
   `8cf0c36ee36a7b98f2ea7c39251ec4faa337393a8c2e14443c12783e3f51623d`
 
 `requested_at` has second precision. Unconverted it is outside the
