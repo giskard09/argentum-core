@@ -1,0 +1,26 @@
+{
+  "inputs_sha256": {
+    "action.json": "5b22ca057ac3e4fc6f20d72410ca41494334694dbde5e4f499472281d264e837",
+    "pos-composition-grid-curtailment/expected.json": "bd7348a003bf6f7a3ddcca0af509d7ceef34490925fc173233b2de30ba68770e"
+  },
+  "action_ref_v1": {
+    "mapping": {
+      "agent_id": "initiator",
+      "action_type": "action_type",
+      "scope": "target.resource",
+      "timestamp": "requested_at + \".000\""
+    },
+    "preimage": {
+      "agent_id": "ep:entity:cosa-agent",
+      "action_type": "grid.curtailment",
+      "scope": "dc-west-04.example",
+      "timestamp": "2026-07-09T04:30:00.000Z"
+    },
+    "value": "11a66f0e72e38fb92fa1ecdfd4f1745e71744cf3fc7dc7d7f09144362886c3d7",
+    "requested_at_unconverted": "OUT_OF_PROFILE_DOMAIN"
+  },
+  "subject_digest_as_stated": {
+    "source": "subject_digest member inside the canonical_preimages.capsule_id preimage in expected.json (read, not recomputed)",
+    "value": "8cf0c36ee36a7b98f2ea7c39251ec4faa337393a8c2e14443c12783e3f51623d"
+  }
+}
