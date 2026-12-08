@@ -700,9 +700,9 @@ requirement on implementations.
   This holds when the anchor's external record is a ledger entry (an on-chain transaction
   or a Bitcoin OpenTimestamps proof). If the external record is itself signed (a
   timestamp authority's token, or a signed inclusion proof such as a SCITT receipt), the
-  evidence depends on that signature and falls under the bullet above. The
-  `admission_invariant` of `anchoring-precedence-ref-v1` is checked with JWS signatures
-  and is covered by that bullet too.
+  evidence depends on that signature and falls under "What this spec does not cover"
+  above. The `admission_invariant` of `anchoring-precedence-ref-v1` is checked with JWS
+  signatures and falls under it too.
 
 ---
 
