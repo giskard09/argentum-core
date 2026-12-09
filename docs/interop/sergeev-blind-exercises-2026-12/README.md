@@ -1,4 +1,4 @@
-# Two blind exercises by Mikhail Sergeev
+# Two blind exercises prepared by Mikhail Sergeev
 
 Dated note, 2026-12-09.
 
