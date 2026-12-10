@@ -11,6 +11,47 @@ This directory contains conformance fixtures for the action-ref-v1 spec and Myce
 7. **near-miss vectors** — failure-mode boundary fixtures (`AMBIGUOUS_ISSUER_BINDING`, `RESCOPED_REPLAY`, `SEMANTIC_DRIFT`). Source: [AgentAvow/AgentAvow](https://github.com/AgentAvow/AgentAvow) @ `a07cdf8`.
 8. **recompute-drift vectors** - recomputation-property fixtures: 3 positive baselines (basic, `.000` / `.999` millisecond edges) plus 9 negatives across four drift families (field order, timestamp form, casing, payload). Standalone stdlib runner included. See [`recompute-drift-v1/`](./recompute-drift-v1/).
 
+
+## Conformance to a named revision (action_ref)
+
+A run conforms to a named revision of the `action_ref` spec, not to this
+repository. A set is judged against the revision it pins. A set that pins no
+revision is judged against `docs/spec/action-ref.md` on `main` at the commit
+you run, and a pass on it is not a claim about any published revision. An
+implementation conforms to a named revision when it passes every case of the
+sets judged against that revision and reproduces what the table lists for
+each case.
+
+| Set | Judged against | A conformant run reproduces |
+|---|---|---|
+| [`action-ref-v1-baseline.fixture.json`](./action-ref-v1-baseline.fixture.json) | tag `action-ref-v1.0` (`spec_stable_ref`) | the `action_ref` hex of `0001`, `0002` and both cases of `0003`, byte for byte, and the `0003` invariant (`prefixed_action_ref != unprefixed_action_ref`) |
+| [`recompute-drift-v1/`](./recompute-drift-v1/) | tag `action-ref-v1.0` (`spec_stable_ref`) | positive file: the `action_ref` hex of each of the 3 vectors; negative file: a rejection before invocation for each of the 9 vectors (`expected_result`) |
+| [`aps/vectors.json`](./aps/vectors.json) (suite `action-ref-v1-jcs-sha256`) | tag `action-ref-v1.0`, as stated in "Definition history" in [`docs/spec/action-ref.md`](../../docs/spec/action-ref.md) (the set's `spec` field says `argentum-core action-ref-v1`) | the `expected` hex of each of the 10 accept vectors; a rejection for each of the 5 reject vectors |
+| [`action-ref-v1-domain-negative/`](./action-ref-v1-domain-negative/) | `main` (no revision pinned) | a rejection for each of the 10 vectors, on the field named in `expect_error_field` |
+| [`timestamp-grammar-negative-v1/`](./timestamp-grammar-negative-v1/) | `main` (no revision pinned) | a rejection at the timestamp grammar gate (`expected`) |
+| [`action-ref-v2/`](./action-ref-v2/) | `main`, section Version negotiation (no revision pinned) | `action_ref_v1` and `action_ref_v2` hex of each of the 3 vectors |
+
+Two sets give opposite verdicts on the same property, because they pin
+different revisions. A non-ASCII `scope` (`av-003`) and an empty `scope`
+(`av-007`) are accepted in `aps/vectors.json` (tag `action-ref-v1.0`) and
+rejected in `action-ref-v1-domain-negative` (`main`). The ids match; the
+other fields of the tuples differ.
+
+**Internet-Draft revisions.** Section 7 of draft-etcheverry-action-ref-04
+(2026-10-23) and -05 (2026-12-08) lists sets by name but does not say which
+revision each set is judged against, and no set here pins either draft. Four
+cases differ from the -04 and -05 text:
+
+- Section 3.2 of both drafts says inputs outside the ASCII safe band MUST be
+  canonicalized with an RFC 8785 library, so such inputs are in scope.
+  `action-ref-v1-domain-negative` rejects `av-003`, `nfc-001` and `nfc-002`
+  for non-ASCII values.
+- Table 1 of both drafts says `scope` is a non-empty string.
+  `aps/vectors.json` accepts `av-007`, whose `scope` is empty.
+
+A pass on this directory is therefore not, on its own, a conformance claim
+for -04 or -05. Whether the draft text or the vectors change is open.
+
 ---
 
 ## action-ref-v1 baseline — [`action-ref-v1-baseline.fixture.json`](./action-ref-v1-baseline.fixture.json)
