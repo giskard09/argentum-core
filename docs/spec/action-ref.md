@@ -201,7 +201,7 @@ public v2 announcement) is tracked outside this spec document — see
 
 ## Definition history — what each published revision says
 
-The field definitions above are the current text. They are not the text of every published revision, and a vector, fixture or implementation is judged against the revision it pins: the `action-ref-v1-jcs-sha256` conformance vector set pins tag `action-ref-v1.0` (its `spec` field). This section lists what changed, so nobody has to diff the revisions to find out. Published revisions: tag `action-ref-v1.0` (2026-05-23), tag `action-ref-v2.0` (2026-07-30), [draft-etcheverry-action-ref-04](https://datatracker.ietf.org/doc/draft-etcheverry-action-ref/) (2026-10-23), and `main`.
+The field definitions above are the current text. They are not the text of every published revision, and a vector, fixture or implementation is judged against the revision it pins: the `action-ref-v1-jcs-sha256` conformance vector set pins tag `action-ref-v1.0` (its `spec` field). This section lists what changed, so nobody has to diff the revisions to find out. Published revisions: tag `action-ref-v1.0` (2026-05-23), tag `action-ref-v2.0` (2026-07-30), [draft-etcheverry-action-ref-04](https://datatracker.ietf.org/doc/draft-etcheverry-action-ref/) (2026-10-23), draft-etcheverry-action-ref-05 (2026-12-08), and `main`. Which revision each conformance set is judged against: [`examples/conformance/README.md`](../../examples/conformance/README.md#conformance-to-a-named-revision-action_ref).
 
 **Unchanged: the v1 derivation.** The Derivation code is identical at `action-ref-v1.0` and on `main`, and the four positive vectors of the frozen v1 set recompute to their published digests with the reference implementation on `main` (`plugins/agt_evidence_anchor/action_ref.py`). A preimage inside the current domain gets the same `action_ref` under every revision.
 
@@ -214,7 +214,7 @@ The field definitions above are the current text. They are not the text of every
 
 **Changed: the domain (what a verifier accepts before hashing).**
 
-- Non-ASCII values: `action-ref-v1.0` said to use an RFC 8785 library for them. Since 2026-07-03 they are outside the profile and a verifier returns `OUT_OF_PROFILE_DOMAIN`.
+- Non-ASCII values: `action-ref-v1.0` said to use an RFC 8785 library for them. Since 2026-07-03 they are outside the profile and a verifier returns `OUT_OF_PROFILE_DOMAIN`. draft-04 and draft-05 keep the `action-ref-v1.0` rule (Section 3.2: an RFC 8785 library for inputs outside the ASCII safe band) and do not carry `OUT_OF_PROFILE_DOMAIN`.
 - Empty `scope`: `action-ref-v1.0` stated contradictory policies (see the erratum at the top of this file); `action-ref-v2.0` allowed `""`; since 2026-08-15 (issue #48) it is rejected.
 - Epoch-millisecond timestamps: rejected by the reference implementation since 2026-08-25 (PR #62); the Conversion note above already required conversion to RFC 3339.
 
