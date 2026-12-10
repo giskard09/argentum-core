@@ -10,8 +10,10 @@ the cross-surface checker added in #63 while institutionalizing the aeoess
 never previously reported). Per [RFC 002](../rfcs/002-action-ref-v2-domain-separation.md)
 the git tag `action-ref-v1.0` stays exactly as published and is not edited to
 fix this — this note is the correction. Effective reading for any consumer of
-that tag: `scope` non-empty, no `""` exception, same resolution `main` and
-`action-ref-v2.0` already carry (see 2026-08-15 and 2026-08-25 entries below).
+that tag: `scope` non-empty, no `""` exception, the resolution `main` carries
+since 2026-08-15 (#48; see the 2026-08-15 entry below). The tag
+`action-ref-v2.0` does not carry it: its `scope` row allows `""` (see
+"Definition history" below).
 No external citation of this specific tag has been confirmed as of this note;
 `draft-vauban-x402-stark-receipts-01` was checked directly against
 datatracker.ietf.org and cites a different artifact (`andysalvo
