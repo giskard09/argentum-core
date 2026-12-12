@@ -13,6 +13,7 @@ signatures produced once by --build. Verification is deterministic.
 """
 import copy
 import hashlib
+import importlib.util
 import json
 import re
 import sys
@@ -25,6 +26,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 sys.path.insert(0, str(ROOT))
 from jcs import jcs_bytes  # noqa: E402
+
+# The repository's reference implementation of action_ref, loaded by path so that
+# importing it does not pull in the rest of the plugin package.
+_spec = importlib.util.spec_from_file_location(
+    "action_ref_reference", ROOT / "plugins" / "agt_evidence_anchor" / "action_ref.py")
+action_ref_reference = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(action_ref_reference)
 
 OUT = HERE / "example.json"
 
@@ -43,6 +51,8 @@ PREIMAGE = {
 
 V1_STRING = re.compile(r"[0-9a-f]{64}")
 JCS_NAMES = ("jcs-rfc8785", "jcs-rfc8785-v1")
+PREIMAGE_KEYS = ("agent_id", "action_type", "scope", "timestamp")
+PACKET_VERSION = "1.0"  # this example's policy: the spec lets a v1 verifier reject unknown versions
 
 
 def test_keys():
@@ -84,7 +94,17 @@ def build():
 
 
 def check_action_ref(payload):
-    """The action_ref check of docs/spec/action-ref.md: derivation from the string, fields can only refuse."""
+    """The action_ref check, with the domain rules of the reference implementation.
+
+    Refuses: a packet_version other than "1.0" (this example's policy); hash_algo or
+    preimage_format that do not name SHA-256 / RFC 8785 JCS; an action_ref that is not a
+    v1 string; a preimage without exactly the four fields; any value outside the profile's
+    Domain (compute_action_ref raises OUT_OF_PROFILE_DOMAIN: non-ASCII values, empty
+    scope, timestamp grammar or a timestamp that is not a real instant); a digest that
+    does not recompute.
+    """
+    if payload.get("packet_version") != PACKET_VERSION:
+        return False, "packet_version is not 1.0"
     if "hash_algo" in payload and payload["hash_algo"] != "sha256":
         return False, "hash_algo present and not sha256"
     if "preimage_format" in payload and payload["preimage_format"] not in JCS_NAMES:
@@ -92,7 +112,16 @@ def check_action_ref(payload):
     ref = payload.get("action_ref")
     if not (isinstance(ref, str) and V1_STRING.fullmatch(ref)):
         return False, "action_ref is not a v1 string"
-    if action_ref_v1(payload["preimage"]) != ref:
+    pre = payload.get("preimage")
+    if not (isinstance(pre, dict) and sorted(pre) == sorted(PREIMAGE_KEYS)):
+        return False, "preimage does not have exactly the four fields"
+    try:
+        digest = action_ref_reference.compute_action_ref(*(pre.get(k) for k in PREIMAGE_KEYS))
+    except action_ref_reference.OutOfProfileDomainError as e:
+        return False, str(e)
+    except (TypeError, AttributeError):
+        return False, "OUT_OF_PROFILE_DOMAIN: a preimage value is not a string"
+    if digest != ref:
         return False, "action_ref does not recompute from the four preimage fields"
     return True, "action_ref recomputed"
 
@@ -127,7 +156,7 @@ def verify(receipt, trusted):
         sigs = [s for s in by_alg.get(alg, []) if s["public_key"] == trusted[alg]]
         if not sigs:
             return False, "no %s signature by the trusted key" % alg
-        if not any(check_signature(alg, s["public_key"], s["signature"], data) for s in sigs):
+        if not any(check_signature(alg, trusted[alg], s["signature"], data) for s in sigs):
             return False, "%s signature does not verify" % alg
     return True, "action_ref recomputed; ml-dsa-65 and ed25519 both verify"
 
@@ -175,17 +204,40 @@ def negatives(receipt):
     r["payload"]["hash_algo"] = "sha3-256"
     cases["hash-algo-changed"] = r
 
-    # The trusted keys sign a payload whose action_ref does not recompute. Both signatures
-    # verify: a valid signature does not make the action_ref right, so it is checked on its own.
+    # The trusted keys sign payloads that fail the action_ref check. Both signatures verify:
+    # valid signatures do not make a receipt pass the action_ref check. Unless the case is
+    # about the digest itself, action_ref is SHA-256(JCS(...)) of what the case sends, so
+    # the only reason left to refuse is the rule the case names.
     keys = test_keys()
-    for name, edit in (("signed-action-ref-not-recomputable", ("action_ref", "0" * 64)),
-                       ("signed-hash-algo-sha3", ("hash_algo", "sha3-256"))):
+    four = lambda p: {k: p[k] for k in ("agent_id", "action_type", "scope", "timestamp")}
+
+    def signed(name, edit, ref_from="preimage"):
         r = copy.deepcopy(receipt)
-        r["payload"][edit[0]] = edit[1]
+        edit(r["payload"])
+        pre = r["payload"]["preimage"]
+        if ref_from == "preimage":
+            r["payload"]["action_ref"] = action_ref_v1(pre)
+        elif ref_from == "four":
+            r["payload"]["action_ref"] = action_ref_v1(four(pre))
         data = jcs_bytes(r["payload"])
         for s in r["signatures"]:
             s["signature"] = keys[s["alg"]].sign(data).hex()
         cases[name] = r
+
+    def setp(field, value):
+        return lambda p: p["preimage"].__setitem__(field, value)
+
+    signed("signed-action-ref-not-recomputable", lambda p: p.__setitem__("action_ref", "0" * 64), ref_from=None)
+    signed("signed-hash-algo-sha3", lambda p: p.__setitem__("hash_algo", "sha3-256"))
+    signed("signed-packet-version-9.9", lambda p: p.__setitem__("packet_version", "9.9"))
+    signed("signed-preimage-three-fields", lambda p: p["preimage"].pop("scope"))
+    signed("signed-preimage-fifth-field", setp("extra", "x"), ref_from="four")
+    signed("signed-scope-empty", setp("scope", ""))
+    signed("signed-agent-id-non-ascii", setp("agent_id", "agent:ejemplo-\u00f1"))
+    signed("signed-timestamp-second-precision", setp("timestamp", "2026-12-12T16:00:00Z"))
+    signed("signed-timestamp-arabic-indic-digits", setp("timestamp", "\u0662\u0660\u0662\u0666-12-12T16:00:00.000Z"))
+    signed("signed-timestamp-not-a-real-instant", setp("timestamp", "2026-02-30T16:00:00.000Z"))
+    signed("signed-timestamp-integer", setp("timestamp", 1797091200000))
 
     # A valid ML-DSA-65 signature by a key the verifier does not trust.
     r = copy.deepcopy(receipt)
