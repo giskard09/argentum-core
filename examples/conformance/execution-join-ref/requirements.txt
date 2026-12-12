@@ -1,1 +1,1 @@
-agent-evidence-vectors==0.39.0
+agent-evidence-vectors==0.41.0
