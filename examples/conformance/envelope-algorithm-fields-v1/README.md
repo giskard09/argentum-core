@@ -49,6 +49,23 @@ python3 mutants.py         # 9 mutants, each caught by the vector that names it
 
 Standard library and this repository's `jcs.py`. No clock, no randomness, no network.
 
+## Running your own implementation
+
+`run_command.py` feeds each envelope, as compact JSON, to a command on stdin.
+The command answers with its exit status: 0 means accept (it would report the receipt as
+verified), and any other status means reject. A command that runs past 30 seconds counts as
+reject. The script compares each verdict with `expected` and writes a JSON report.
+
+```
+python3 run_command.py --command "<your command>"
+python3 run_command.py --command "python3 reference_command.py"   # this set's own verifier
+python3 adapter_mutants.py                                        # 5 mutants of the adapter, each caught
+```
+
+`run_command.py` only transports inputs and compares outputs; the verdict is the command's.
+`reference_command.py` wraps `verify_envelope()` from `verify.py`. A run with it uses the
+vectors' author's implementation, not an independent one.
+
 ## Limits
 
 - The reference verifier covers v1 strings only. A `v2:` string is reported
