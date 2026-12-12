@@ -86,12 +86,14 @@ each must be refused:
   In each case `action_ref` is the SHA-256 of the preimage the case sends. There are two
   exceptions. In the non-recomputing case it is all zeros. In the fifth-field case it
   covers the four fields and leaves the extra one uncommitted. Either way, the rule the
-  case names is the only reason left to refuse it.
+  case names is the only reason left to refuse it. The three-field case is the exception:
+  the domain check would also refuse it, because the missing `scope` is not a string.
 
 The last bullet is the point of the composition. Valid signatures do not make a receipt
 pass the `action_ref` check, so the verifier runs that check on its own. The domain rules
-themselves are mutated and tested where they live: in the reference implementation and in
-the `action-ref-v1-domain-negative` and `timestamp-grammar-negative-v1` sets under
+themselves are tested where they live: in the reference implementation's tests
+(`plugins/agt_evidence_anchor/tests/test_action_ref.py`) and in the
+`action-ref-v1-domain-negative` and `timestamp-grammar-negative-v1` sets under
 `examples/conformance/`.
 
 ## What each part checks
@@ -109,11 +111,11 @@ the `action-ref-v1-domain-negative` and `timestamp-grammar-negative-v1` sets und
 ## Receipts signed with classical algorithms before the migration
 
 A receipt signed only with Ed25519 today carries a signature that may become forgeable
-later. Suppose its `action_ref` was anchored by digest on a ledger. Read
+later. Suppose its `action_ref` was anchored by digest on a ledger. Then, per
 [`action-ref.md`](../../spec/action-ref.md) ("Post-quantum considerations") and draft-05
-§9.6 together with the anchor as defined in
-[`anchoring-precedence-ref-v1`](../../spec/anchoring-precedence-ref-v1.md). On that
-reading, the anchor still gives evidence after the signature breaks.
+§9.6, with the anchor as defined in
+[`anchoring-precedence-ref-v1`](../../spec/anchoring-precedence-ref-v1.md), the anchor
+still gives evidence after the signature breaks.
 
 What the anchor shows:
 
@@ -147,8 +149,8 @@ mechanism and is not covered here.
 
 ## Limits
 
-- This is an example, not a profile. It defines no wire format, no algorithm identifiers
-  and no policy beyond "both must verify".
+- This is an example, not a profile. It defines no wire format and no algorithm
+  identifiers. Its only policies are "both must verify" and `packet_version` `"1.0"`.
 - Nothing here makes the action-ref spec post-quantum. The ML-DSA-65 signature is a
   property of this example's signature layer, not of `action_ref` or of any receipt that
   carries one.
