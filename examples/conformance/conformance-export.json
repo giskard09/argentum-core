@@ -4,7 +4,7 @@
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
   "note": "Draft aggregation of every conformance vector set in this repo. Public discovery route and final field-naming convention are deliberately NOT decided here — pending convergence with Kenneives/CTEF (agentgraph.co/.well-known/cte-test-vectors.json pattern, A2A#1628) so the ecosystem doesn't end up with two competing conventions. Each set's `files` map preserves the original vectors.json/fixture.json bytes unmodified.",
-  "set_count": 75,
+  "set_count": 76,
   "sets": {
     "action-ref-v1-baseline.fixture": {
       "path": "examples/conformance/action-ref-v1-baseline.fixture.json",
@@ -5899,6 +5899,172 @@
             "verification_mode": "asserted",
             "independently_reproduced_by": []
           }
+        }
+      }
+    },
+    "delegation-ref-key-v1": {
+      "path": "examples/conformance/delegation-ref-key-v1/",
+      "files": {
+        "vectors.json": {
+          "set": "delegation-ref-key-v1",
+          "spec": "docs/spec/delegation-ref.md, section `delegation_key` (additive, optional), on main from 2026-12-12; not in tag delegation-ref-v1.0",
+          "derivation": "delegation_ref = lowercase hex SHA-256 of the RFC 8785 JCS bytes of the delegation artifact, every member included",
+          "expected": "true iff first_grant_ref == regrant_ref",
+          "vectors": [
+            {
+              "id": "col-01-identical-no-key",
+              "description": "Grant revoked, then issued again with the same seven fields and no delegation_key. Both grants hash to the spec example's delegation_ref, so the revocation of the first also names the second. This is the collision the field exists for; the vector documents it and checks that an artifact without delegation_key keeps its pre-existing hash.",
+              "expected": true,
+              "motivating_mutant": "missing-key-synthesized",
+              "first_grant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "first_grant_ref": "69e672d1ba7484e3620d4d4ed9b366c4d4c8b203c4176f60f000e2b793761ffb",
+              "regrant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "regrant_ref": "69e672d1ba7484e3620d4d4ed9b366c4d4c8b203c4176f60f000e2b793761ffb",
+              "revocation_artifact": {
+                "reason": "grant_withdrawn",
+                "revocation_key": "rev_dlg_key_v1_001",
+                "revoked_at": "2026-05-25T09:00:00.000Z",
+                "revoked_delegation_ref": "69e672d1ba7484e3620d4d4ed9b366c4d4c8b203c4176f60f000e2b793761ffb",
+                "revoker": "giskard-self",
+                "scope": "mycelium:payment",
+                "version": "revocation-ref-v1"
+              },
+              "revocation_ref": "0136904707472aa59d5a523c631a40289eb6350579df59121d5b50a9701504f9",
+              "revocation_names_regrant": true
+            },
+            {
+              "id": "key-02-distinct-keys",
+              "description": "Same seven fields, a different delegation_key on each grant: two delegation_refs, and the revocation of the first does not name the second.",
+              "expected": false,
+              "motivating_mutant": "key-value-ignored",
+              "first_grant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegation_key": "dlg_7c1e9a40b2d35f68",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "first_grant_ref": "3d73b4466cc13f0453ccbb526c796eebc0aeae230a426748daa83c6a7771ef5a",
+              "regrant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegation_key": "dlg_e48b0f13a9c6d257",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "regrant_ref": "0809b06eea493b45f90073b32e8529aadad013a5208cce41b1c581a36d7cfbe9",
+              "revocation_artifact": {
+                "reason": "grant_withdrawn",
+                "revocation_key": "rev_dlg_key_v1_001",
+                "revoked_at": "2026-05-25T09:00:00.000Z",
+                "revoked_delegation_ref": "3d73b4466cc13f0453ccbb526c796eebc0aeae230a426748daa83c6a7771ef5a",
+                "revoker": "giskard-self",
+                "scope": "mycelium:payment",
+                "version": "revocation-ref-v1"
+              },
+              "revocation_ref": "1157cf33154a47dbfa5e862905ad3e56f7369d8dcf1f8cb7c75ceaca1bf4431a",
+              "revocation_names_regrant": false
+            },
+            {
+              "id": "key-03-key-on-regrant-only",
+              "description": "First grant issued before the field existed (no delegation_key); the regrant carries one. Two delegation_refs: the first keeps the spec example's hash, the regrant's differs.",
+              "expected": false,
+              "motivating_mutant": "delegation-key-not-hashed",
+              "first_grant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "first_grant_ref": "69e672d1ba7484e3620d4d4ed9b366c4d4c8b203c4176f60f000e2b793761ffb",
+              "regrant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegation_key": "dlg_e48b0f13a9c6d257",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "regrant_ref": "0809b06eea493b45f90073b32e8529aadad013a5208cce41b1c581a36d7cfbe9",
+              "revocation_artifact": {
+                "reason": "grant_withdrawn",
+                "revocation_key": "rev_dlg_key_v1_001",
+                "revoked_at": "2026-05-25T09:00:00.000Z",
+                "revoked_delegation_ref": "69e672d1ba7484e3620d4d4ed9b366c4d4c8b203c4176f60f000e2b793761ffb",
+                "revoker": "giskard-self",
+                "scope": "mycelium:payment",
+                "version": "revocation-ref-v1"
+              },
+              "revocation_ref": "0136904707472aa59d5a523c631a40289eb6350579df59121d5b50a9701504f9",
+              "revocation_names_regrant": false
+            },
+            {
+              "id": "key-04-key-reused",
+              "description": "Same seven fields and the same delegation_key on both grants: one delegation_ref, as without the field. The key separates grants only when the issuer does not reuse it.",
+              "expected": true,
+              "motivating_mutant": null,
+              "first_grant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegation_key": "dlg_7c1e9a40b2d35f68",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "first_grant_ref": "3d73b4466cc13f0453ccbb526c796eebc0aeae230a426748daa83c6a7771ef5a",
+              "regrant": {
+                "capability": "payment.send",
+                "delegatee": "pioneer-agent-001",
+                "delegation_key": "dlg_7c1e9a40b2d35f68",
+                "delegator": "giskard-self",
+                "expires_at": "2026-05-27T00:00:00.000Z",
+                "policy_version": "2026-05-01",
+                "scope": "mycelium:payment",
+                "version": "delegation-ref-v1"
+              },
+              "regrant_ref": "3d73b4466cc13f0453ccbb526c796eebc0aeae230a426748daa83c6a7771ef5a",
+              "revocation_artifact": {
+                "reason": "grant_withdrawn",
+                "revocation_key": "rev_dlg_key_v1_001",
+                "revoked_at": "2026-05-25T09:00:00.000Z",
+                "revoked_delegation_ref": "3d73b4466cc13f0453ccbb526c796eebc0aeae230a426748daa83c6a7771ef5a",
+                "revoker": "giskard-self",
+                "scope": "mycelium:payment",
+                "version": "revocation-ref-v1"
+              },
+              "revocation_ref": "1157cf33154a47dbfa5e862905ad3e56f7369d8dcf1f8cb7c75ceaca1bf4431a",
+              "revocation_names_regrant": true
+            }
+          ]
         }
       }
     },

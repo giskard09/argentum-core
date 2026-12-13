@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added — delegation-ref: optional `delegation_key`; revocation-ref: what `revoker` identifies (2026-12-12)
+
+- delegation-ref, new section "`delegation_key` (additive, optional)": two grants with the same required fields and no other members have the same `delegation_ref`, so after a revocation and a re-grant with identical fields, a revocation that names the old grant by `revoked_delegation_ref` also names the new one. An artifact MAY carry a client-generated `delegation_key`, which enters the hash (same pattern as `revocation_key`, revocation-ref invariant 5); it SHOULD be present when the same grant can be issued again with identical fields. The tag `delegation-ref-v1.0` does not name the field.
+- revocation-ref, new section "What `revoker` identifies": the party that declares the withdrawal (the declarant). A declared identity: it does not establish attribution (a signature or other evidence) or standing (the right to revoke), and may or may not equal the `agent_id` of the revocation action. Text only.
+- New set `examples/conformance/delegation-ref-key-v1/` (4 vectors: the collision without the field, distinct keys, a key on the re-grant only, a reused key), with `build.py --check`, `verify.py` and `mutants.py` (3 mutants: key not hashed, key value ignored, key synthesized when absent; each caught by the vector that names it). `tests/test_delegation_ref_key_v1.py`.
+- Compatibility: no existing digest, vector or verdict changes. An artifact without `delegation_key` keeps its `delegation_ref` (the spec example's `69e672d1…` is checked by the new set). `conformance-export.json` and `conformance-vectors.json` regenerated with the same `generated_at`; the only change is the added set.
+
 ### Changed — action-ref 1.3: envelope algorithm fields are not committed; post-quantum considerations (2026-12-08)
 
 - `hash_algo` and `preimage_format` in the canonical receipt envelope are not part of the `action_ref` preimage, so a verifier must not choose a hash function or serialization from them. It reads the derivation from the `action_ref` string (bare lowercase hex = v1, `v2:` = v2). A receipt whose `hash_algo` is not `"sha256"`, or whose `preimage_format` does not name RFC 8785 JCS, is not reported as verified. The earlier sentence saying a switch to BLAKE3 or keccak256 would be handled by `hash_algo` is withdrawn; the tags `action-ref-v1.0` and `action-ref-v2.0` keep it.

@@ -23,6 +23,7 @@
 - **JCS** is RFC 8785 canonical JSON: object keys sorted recursively by UTF-16 code units (§3.2.3), no whitespace, literal UTF-8 — **not** `json.dumps(sort_keys=True)`, which sorts by code point and diverges for keys outside the BMP. Reference implementation: [`jcs.py`](../../jcs.py)
 - **SHA-256** lowercase hex
 - `delegation_artifact` must contain at minimum: `delegator`, `delegatee`, `capability`, `scope`, `expires_at`, `policy_version`, `version`
+- `delegation_artifact` MAY carry `delegation_key` (see ["`delegation_key` (additive, optional)"](#delegation_key-additive-optional) below)
 
 ```python
 import hashlib, json
@@ -76,6 +77,21 @@ The `expires_at` field is part of the artifact and enters the hash. It does not 
 **5. opaque artifact format beyond required fields**
 
 The delegation artifact schema is implementer-defined beyond the required fields. Additional fields (e.g. `conditions`, `max_amount`, `audit_trail_id`) are permitted and enter the hash.
+
+---
+
+## `delegation_key` (additive, optional)
+
+The required fields say what is granted, not which grant event it is. Two delegation artifacts with the same required fields and no other members hash to the same `delegation_ref`. If a grant is revoked and later issued again with identical fields, the old grant and the new one share a `delegation_ref`, and a revocation artifact that names the old grant by `revoked_delegation_ref` ([`revocation-ref.md`](./revocation-ref.md#revoked_delegation_ref-additive-optional)) also names the new one. The hashes alone do not tell a verifier which of the two grants the revocation meant.
+
+A delegation artifact MAY carry `delegation_key`: a client-generated string that distinguishes one grant event from another grant with the same fields. It follows the same pattern as `revocation_key` in [`revocation-ref.md`](./revocation-ref.md) (invariant 5).
+
+- **SHOULD be present when the same grant can be issued again with identical fields**, for example a re-grant after a revocation. The issuer SHOULD NOT reuse a value for two grants with the same fields; with a reused value the two grants share a `delegation_ref`, as they would without the field.
+- **Optional and additive.** An artifact without `delegation_key` conforms exactly as before this field was defined and keeps its `delegation_ref`. An artifact that includes it hashes it like any other member (invariant 5). The tag `delegation-ref-v1.0` does not name this field.
+- **Opaque.** This specification does not define a format for the value. A verifier hashes it and does not interpret it.
+- **Separates grants, nothing more.** `delegation_key` does not make a grant valid, current or attributable to its `delegator`, and does not change how a revocation is matched: a revocation names the grant whose `delegation_ref` equals its `revoked_delegation_ref`.
+
+Vectors: [`examples/conformance/delegation-ref-key-v1/`](../../examples/conformance/delegation-ref-key-v1/) — two identical grants without the field (one `delegation_ref`, the collision above), two grants that differ only in `delegation_key` (two `delegation_ref`s), a key on the re-grant only, and a reused key.
 
 ---
 

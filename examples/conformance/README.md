@@ -174,6 +174,7 @@ Every fixture in this directory passes the CTEF substrate gate:
 | [`urn-mycelium-trail-v1.fixture.json`](./urn-mycelium-trail-v1.fixture.json) | 3 | ✓ byte-match verified |
 | [`delegation-ref-v1.fixture.json`](./delegation-ref-v1.fixture.json) | 1 | ✓ byte-match verified |
 | [`delegation-ref-v2.fixture.json`](./delegation-ref-v2.fixture.json) | 1 | ✓ byte-match verified |
+| [`delegation-ref-key-v1/`](./delegation-ref-key-v1/) | 4 | ✓ `verify.py` (`delegation_key`, judged against `docs/spec/delegation-ref.md` on `main` from 2026-12-12; `build.py --check`, `mutants.py`) |
 | [`trail-status-lifecycle-v1.fixture.json`](./trail-status-lifecycle-v1.fixture.json) | 3 | ✓ byte-match verified |
 | [`negative-v1.fixture.json`](./negative-v1.fixture.json) | 2 | ✓ byte-match verified |
 | [`idempotency-ref-v1.fixture.json`](./idempotency-ref-v1.fixture.json) | 1 | ✓ byte-match verified |
