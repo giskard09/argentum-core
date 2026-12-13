@@ -92,6 +92,14 @@ The `revocation_key` is client-generated to ensure uniqueness of the revocation 
 
 ---
 
+## What `revoker` identifies
+
+`revoker` identifies the party that declares the withdrawal of the authority (the declarant). It is a declared identity: it does not establish that this party produced the artifact (attribution, which needs a signature or other evidence) nor that it had the right to revoke (standing). It may or may not equal the `agent_id` of the revocation action's preimage in the trail. Like every member, `revoker` enters the hash, so `revocation_ref` fixes what was declared, not that the declaration is true.
+
+In the vectors under [`examples/conformance/delegation-chain-ref/`](../../examples/conformance/delegation-chain-ref/) that carry a revocation (`mid-hop-revocation/`, `revoked-ancestor/`), `revoker` is the `delegator` of the revoked hop; in `mid-hop-revocation/` it is also the `agent_id` of the revocation action. That is one case of the rule above, not a requirement.
+
+---
+
 ## `revoked_delegation_ref` (additive, optional)
 
 `revoked_action_ref` (invariant 3) links a revocation artifact to a trail action's `action_ref` — the action that *consumed* a delegation. It has no field for revoking a delegation hop directly: a grant that was never consumed by any action, or an ancestor hop inside a [`delegation_chain_ref`](./delegation-chain-ref.md) that carries no `action_ref` of its own.
