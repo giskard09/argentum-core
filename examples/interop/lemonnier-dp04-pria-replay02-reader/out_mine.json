@@ -1,0 +1,122 @@
+{
+  "_references": {
+    "source": "references derived from the original statement (held fixed)",
+    "exact_envelope": "82d79b1000536d512a3dae5555c081aa9aea63172e08abbee9f52282853b91ea",
+    "to_be_signed": "5840fe6c29969414d4e1f88e7f6633c6a1807d514733b07754ba1a112d05c1ee"
+  },
+  "original": {
+    "statement_sha256": "82d79b1000536d512a3dae5555c081aa9aea63172e08abbee9f52282853b91ea",
+    "sig_structure_sha256": "5840fe6c29969414d4e1f88e7f6633c6a1807d514733b07754ba1a112d05c1ee",
+    "changed_zero_based_offsets": [],
+    "unprotected_empty": true,
+    "alg": -19,
+    "issuer_signature_valid": true,
+    "exact_envelope_reference_matches": true,
+    "to_be_signed_reference_matches": true,
+    "isoluce_receipt_verifies": true,
+    "_isoluce_167": {
+      "alg": -19,
+      "proofs": 1,
+      "tree_size": 167,
+      "index": 159,
+      "path_len": 7,
+      "root": "c64c2a33b32be24913c0c00cf4215d976a9257d684c04abb9653a52ffcc68bf9"
+    },
+    "isoluce_size_160_receipt_verifies": true,
+    "_isoluce_160": {
+      "alg": -19,
+      "proofs": 1,
+      "tree_size": 160,
+      "index": 159,
+      "path_len": 6,
+      "root": "716b47ca9e2069706454adbfbe2874ae618a8620a662ea31358571b6d33306c1"
+    },
+    "aac_receipt_verifies": true,
+    "_aac": {
+      "alg": -8,
+      "proofs": 1,
+      "tree_size": 44525,
+      "index": 44524,
+      "path_len": 10,
+      "root": "b54da0b6b2092eb902d8d4c18121d6ac53e5f00ed24dc9f4d9524a86665657ba"
+    }
+  },
+  "signature_byte_changed": {
+    "statement_sha256": "3ce140f01182a7afc5dd242282befc23bb160e2554bb169950760132715573ef",
+    "sig_structure_sha256": "5840fe6c29969414d4e1f88e7f6633c6a1807d514733b07754ba1a112d05c1ee",
+    "changed_zero_based_offsets": [
+      1235
+    ],
+    "unprotected_empty": true,
+    "alg": -19,
+    "issuer_signature_valid": false,
+    "exact_envelope_reference_matches": false,
+    "to_be_signed_reference_matches": true,
+    "isoluce_receipt_verifies": false,
+    "_isoluce_167": {
+      "alg": -19,
+      "proofs": 1,
+      "tree_size": 167,
+      "index": 159,
+      "path_len": 7,
+      "root": "9530f7523405f7a9c0fdba084cda9d047f6335f2c8c062947e9f7d973096e792"
+    },
+    "isoluce_size_160_receipt_verifies": false,
+    "_isoluce_160": {
+      "alg": -19,
+      "proofs": 1,
+      "tree_size": 160,
+      "index": 159,
+      "path_len": 6,
+      "root": "73f25efa21b7c48673ac7332c8864367cc4bb76c351771da29981b5f81663eaf"
+    },
+    "aac_receipt_verifies": true,
+    "_aac": {
+      "alg": -8,
+      "proofs": 1,
+      "tree_size": 44525,
+      "index": 44524,
+      "path_len": 10,
+      "root": "b54da0b6b2092eb902d8d4c18121d6ac53e5f00ed24dc9f4d9524a86665657ba"
+    }
+  },
+  "payload_byte_changed": {
+    "statement_sha256": "766f4a5fce84b2c07ba3b1bd223dcea06fab789cd5e8d3b8972d0003d07d0bba",
+    "sig_structure_sha256": "5400ab52a3e9f70330ac154a413ec1ae97c96729768b5eddd87e92d0bf57c70e",
+    "changed_zero_based_offsets": [
+      1140
+    ],
+    "unprotected_empty": true,
+    "alg": -19,
+    "issuer_signature_valid": false,
+    "exact_envelope_reference_matches": false,
+    "to_be_signed_reference_matches": false,
+    "isoluce_receipt_verifies": false,
+    "_isoluce_167": {
+      "alg": -19,
+      "proofs": 1,
+      "tree_size": 167,
+      "index": 159,
+      "path_len": 7,
+      "root": "2d43cd87f7387d9fd072bef4fbdd1ce1aca1caec8d162e8f69f269c1ba076089"
+    },
+    "isoluce_size_160_receipt_verifies": false,
+    "_isoluce_160": {
+      "alg": -19,
+      "proofs": 1,
+      "tree_size": 160,
+      "index": 159,
+      "path_len": 6,
+      "root": "a772eaea0bf36e0489538bf7ce5d16ce10ed7292a275bf90522eb2e45a51d585"
+    },
+    "aac_receipt_verifies": false,
+    "_aac": {
+      "alg": -8,
+      "proofs": 1,
+      "tree_size": 44525,
+      "index": 44524,
+      "path_len": 10,
+      "root": "e3a2b41f842871e07eb20106228f7f78287df70a342ba034dc9e406c763b0bd9"
+    }
+  }
+}
