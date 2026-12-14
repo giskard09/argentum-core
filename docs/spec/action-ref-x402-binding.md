@@ -123,3 +123,4 @@ Two reading notes. First, that verifier does not evaluate this type: a wrong `va
 - There is no registry of binding types: under draft 0.4 §4.5.1, a URI type is defined by whoever controls the URI, and the meaning is whatever that owner's text said when the receipt was issued.
 - A receipt with an empty `scope`, a non-ASCII `agent`, `actionType` or `scope`, or no source for the preimage `timestamp`, cannot carry a recomputable `action_ref` (see [How a third party checks it](#how-a-third-party-checks-it)).
 - The example is one synthetic receipt, signed with the draft repository's test key. It says nothing about a deployment.
+- An `action_ref` does not tell two orders apart when their four preimage fields coincide (same agent, action type, scope and millisecond), and does not name the payment in any case. Binding a delivery to one order is the concern of [order-binding-ref.md](order-binding-ref.md) (unnumbered draft), not of this binding type.

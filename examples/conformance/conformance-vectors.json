@@ -3,7 +3,7 @@
   "generated_at": "2026-11-27T00:26:03.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
-  "set_count": 76,
+  "set_count": 77,
   "sets": {
     "action-ref-v1-baseline.fixture": {
       "path": "examples/conformance/action-ref-v1-baseline.fixture.json",
@@ -9727,6 +9727,537 @@
             "verification_mode": "asserted",
             "independently_reproduced_by": []
           }
+        }
+      }
+    },
+    "order-substitution-v1": {
+      "path": "examples/conformance/order-substitution-v1/",
+      "files": {
+        "vectors.json": {
+          "set": "order-substitution-v1",
+          "test_key": "order-substitution-v1 test key (published; not a secret)",
+          "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+          "content_digest": "8e40d4221e564bc6f8c0d6aacfb96606beaf00f68bc47b5ca0ddf2280a51296b",
+          "vectors": [
+            {
+              "id": "d01-action-ref-distinct-ms",
+              "kind": "distinguish",
+              "spec": "action-ref",
+              "order_1": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "scope": "x402:payment",
+                "timestamp": "2026-12-14T15:00:00.000Z"
+              },
+              "order_2": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "scope": "x402:payment",
+                "timestamp": "2026-12-14T15:00:05.000Z"
+              },
+              "order_1_ref": "61fdd55aafc30c5d0d68de7089292321914bb62bc830ab1872995fa4e085818c",
+              "order_2_ref": "6380a59021012537b0e832a5ff15d2efcc083e7dbc0b33d8d114600abe7cbfd0",
+              "expected": true,
+              "expected_class": "incidental-timestamp",
+              "motivating_mutant": null,
+              "note": "Differs only because the two timestamps differ. Nothing in the preimage names the payment."
+            },
+            {
+              "id": "d02-action-ref-same-ms",
+              "kind": "distinguish",
+              "spec": "action-ref",
+              "order_1": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "scope": "x402:payment",
+                "timestamp": "2026-12-14T15:00:00.000Z"
+              },
+              "order_2": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "scope": "x402:payment",
+                "timestamp": "2026-12-14T15:00:00.000Z"
+              },
+              "order_1_ref": "61fdd55aafc30c5d0d68de7089292321914bb62bc830ab1872995fa4e085818c",
+              "order_2_ref": "61fdd55aafc30c5d0d68de7089292321914bb62bc830ab1872995fa4e085818c",
+              "expected": false,
+              "expected_class": "no",
+              "motivating_mutant": null,
+              "note": "Same agent, action_type, scope and millisecond: the two orders share one action_ref."
+            },
+            {
+              "id": "d03-offer-identity-ref",
+              "kind": "distinguish",
+              "spec": "offer-identity-ref",
+              "order_1": {
+                "x402Version": 1,
+                "accepts": [
+                  {
+                    "scheme": "exact",
+                    "network": "base-sepolia",
+                    "maxAmountRequired": "10000",
+                    "resource": "https://api.example.com/weather",
+                    "description": "Current weather data for a given location",
+                    "mimeType": "application/json",
+                    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                    "maxTimeoutSeconds": 60,
+                    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+                  }
+                ]
+              },
+              "order_2": {
+                "x402Version": 1,
+                "accepts": [
+                  {
+                    "scheme": "exact",
+                    "network": "base-sepolia",
+                    "maxAmountRequired": "10000",
+                    "resource": "https://api.example.com/weather",
+                    "description": "Current weather data for a given location",
+                    "mimeType": "application/json",
+                    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                    "maxTimeoutSeconds": 60,
+                    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+                  }
+                ]
+              },
+              "order_1_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+              "order_2_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+              "expected": false,
+              "expected_class": "no",
+              "motivating_mutant": null,
+              "note": "Both orders were paid under the same advertised offer, so the same offer_identity_ref (T1 is offer substitution, not order substitution)."
+            },
+            {
+              "id": "d04-settlement-evidence-ref-pre",
+              "kind": "distinguish",
+              "spec": "settlement-evidence-ref",
+              "order_1": null,
+              "order_2": null,
+              "order_1_ref": null,
+              "order_2_ref": null,
+              "expected": false,
+              "expected_class": "post-settlement-only",
+              "motivating_mutant": null,
+              "note": "Before settlement there is no settlement_artifact to hash: nothing to compare."
+            },
+            {
+              "id": "d05-settlement-evidence-ref-post",
+              "kind": "distinguish",
+              "spec": "settlement-evidence-ref",
+              "order_1": {
+                "network": "base-sepolia",
+                "transaction": "0x124d45f8920e989783f4f3af3bb1a27c38f42bae76783ef5be66d77c13aebfb5",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+                "payer_debit": {
+                  "amount": "10000",
+                  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                  "address": "0xA11ce00000000000000000000000000000000001"
+                },
+                "payee_credit": {
+                  "amount": "10000",
+                  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                  "address": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C"
+                },
+                "version": "settlement-evidence-ref-v1"
+              },
+              "order_2": {
+                "network": "base-sepolia",
+                "transaction": "0x7d49e0b992c50a93b8bb8be37901e6f7ec115f55b9d38d4bd4737a549dc6c933",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+                "payer_debit": {
+                  "amount": "10000",
+                  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                  "address": "0xA11ce00000000000000000000000000000000001"
+                },
+                "payee_credit": {
+                  "amount": "10000",
+                  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                  "address": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C"
+                },
+                "version": "settlement-evidence-ref-v1"
+              },
+              "order_1_ref": "30e18c30745a1b7ef6f0e746b7a86676facebf40286e190c4c299e0d74cfd630",
+              "order_2_ref": "1555c98d434aa2b65abad24bbe383fc24e5be2ca42e0806526da6b5d2002a14d",
+              "expected": true,
+              "expected_class": "post-settlement-only",
+              "motivating_mutant": null,
+              "note": "After settlement the two transactions differ, so the refs differ. The artifact names the transfer, not the order or the delivery."
+            },
+            {
+              "id": "d06-idempotency-ref-durable-key",
+              "kind": "distinguish",
+              "spec": "idempotency-ref",
+              "order_1": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "idempotency_key": "ord_0001",
+                "scope": "x402:payment",
+                "window_ms": 300000,
+                "version": "idempotency-ref-v1.1"
+              },
+              "order_2": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "idempotency_key": "ord_0002",
+                "scope": "x402:payment",
+                "window_ms": 300000,
+                "version": "idempotency-ref-v1.1"
+              },
+              "order_1_ref": "e2a4899a5368669271697bb65905f804cd73615eae21c5e5f74434ec3d837216",
+              "order_2_ref": "55acbc9205636477d539ce016313f15ad8aa38f6d217fc9fff0ef2190f15291f",
+              "expected": true,
+              "expected_class": "yes-if-key-per-order",
+              "motivating_mutant": null,
+              "note": "Keys minted per order at admission (Invariants 5 and 6). The key is a label the client chose; it is not tied to the payment."
+            },
+            {
+              "id": "d07-idempotency-ref-content-key",
+              "kind": "distinguish",
+              "spec": "idempotency-ref",
+              "order_1": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "idempotency_key": "charge:0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+                "scope": "x402:payment",
+                "window_ms": 300000,
+                "version": "idempotency-ref-v1.1"
+              },
+              "order_2": {
+                "action_type": "x402.payment.execute",
+                "agent_id": "buyer-agent-001",
+                "idempotency_key": "charge:0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4",
+                "scope": "x402:payment",
+                "window_ms": 300000,
+                "version": "idempotency-ref-v1.1"
+              },
+              "order_1_ref": "7e1765aaa163f8b237d04e94c05db556a69236c4790f3ae5d63196264f06a3aa",
+              "order_2_ref": "7e1765aaa163f8b237d04e94c05db556a69236c4790f3ae5d63196264f06a3aa",
+              "expected": false,
+              "expected_class": "no",
+              "motivating_mutant": null,
+              "note": "Key derived from the offer with no declared domain invariant: non-conformant under Invariant 6, and the second order collapses into the first."
+            },
+            {
+              "id": "d08-order-binding-ref",
+              "kind": "distinguish",
+              "spec": "order-binding-ref",
+              "order_1": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xe187f1a7ee64791160e1f6cc24cc2c3764a4e47bc19bb4306f35aaa0625548b1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "order_2": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xb08d8a0c49fa14d252250cf59b44ca2fe7a221817f02772c621b51ee8cdf2f15",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "order_1_ref": "14fb198f6ec391bd747f5721b3dc550a008adc2e5326a9069e20e4ca5302fc69",
+              "order_2_ref": "1450bd702762c07c72085f29acc13315c0a6ecac4c1d389db772c68ae8a783f6",
+              "expected": true,
+              "expected_class": "yes-pre-settlement",
+              "motivating_mutant": "nonce-not-hashed",
+              "note": "The authorization nonce is in the preimage; it exists, signed by the payer, before settlement."
+            },
+            {
+              "id": "d09-order-binding-ref-version-edit",
+              "kind": "distinguish",
+              "spec": "order-binding-ref",
+              "order_1": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xb08d8a0c49fa14d252250cf59b44ca2fe7a221817f02772c621b51ee8cdf2f15",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "order_2": {
+                "version": "order-binding-ref-draft-0",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xb08d8a0c49fa14d252250cf59b44ca2fe7a221817f02772c621b51ee8cdf2f15",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "order_1_ref": "1450bd702762c07c72085f29acc13315c0a6ecac4c1d389db772c68ae8a783f6",
+              "order_2_ref": "84044bdcf9960eaad94150769bce4dba798d4ed51bbb8516f9b247d952f7c663",
+              "expected": true,
+              "expected_class": "yes-pre-settlement",
+              "motivating_mutant": "version-not-hashed",
+              "note": "Same order, version string edited: the version is in the preimage, so the ref changes (the digest half of the downgrade case)."
+            },
+            {
+              "id": "r01-durable-key-intent-payload",
+              "kind": "retry",
+              "order_id": "ord_0001",
+              "payment_intent": {
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_a": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xe187f1a7ee64791160e1f6cc24cc2c3764a4e47bc19bb4306f35aaa0625548b1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_b": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xcb2b721a5ba3c1a1879b86bf25ee6706d84b4fb7612c85af0c17d3bc24668ea1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_a_ref": "14fb198f6ec391bd747f5721b3dc550a008adc2e5326a9069e20e4ca5302fc69",
+              "attempt_b_ref": "e9c73c78912f496c61d0b71b6678256b84383f6d988d9793ba21e950bc3d362e",
+              "integration": {
+                "key_source": "durable_order_id",
+                "admitted_payload_includes_nonce": false
+              },
+              "expected_attempts_distinct": true,
+              "expected_outcome": "DUPLICATE",
+              "motivating_mutant": "payload-includes-nonce",
+              "note": "Key ord_0001 for both attempts, admitted payload without the nonce: the re-signed retry is reconciled, not executed again."
+            },
+            {
+              "id": "r02-key-is-order-binding-ref",
+              "kind": "retry",
+              "order_id": "ord_0001",
+              "payment_intent": {
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_a": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xe187f1a7ee64791160e1f6cc24cc2c3764a4e47bc19bb4306f35aaa0625548b1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_b": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xcb2b721a5ba3c1a1879b86bf25ee6706d84b4fb7612c85af0c17d3bc24668ea1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_a_ref": "14fb198f6ec391bd747f5721b3dc550a008adc2e5326a9069e20e4ca5302fc69",
+              "attempt_b_ref": "e9c73c78912f496c61d0b71b6678256b84383f6d988d9793ba21e950bc3d362e",
+              "integration": {
+                "key_source": "order_binding_ref",
+                "admitted_payload_includes_nonce": false
+              },
+              "expected_attempts_distinct": true,
+              "expected_outcome": "EXECUTE",
+              "motivating_mutant": null,
+              "note": "Key taken from order_binding_ref: the new nonce gives a new key, and the retry executes as a second payment. Violates Invariant 5."
+            },
+            {
+              "id": "r03-payload-includes-nonce",
+              "kind": "retry",
+              "order_id": "ord_0001",
+              "payment_intent": {
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_a": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xe187f1a7ee64791160e1f6cc24cc2c3764a4e47bc19bb4306f35aaa0625548b1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_b": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xcb2b721a5ba3c1a1879b86bf25ee6706d84b4fb7612c85af0c17d3bc24668ea1",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "attempt_a_ref": "14fb198f6ec391bd747f5721b3dc550a008adc2e5326a9069e20e4ca5302fc69",
+              "attempt_b_ref": "e9c73c78912f496c61d0b71b6678256b84383f6d988d9793ba21e950bc3d362e",
+              "integration": {
+                "key_source": "durable_order_id",
+                "admitted_payload_includes_nonce": true
+              },
+              "expected_attempts_distinct": true,
+              "expected_outcome": "CONFLICT",
+              "motivating_mutant": "key-source-ignored",
+              "note": "Nonce inside the admitted payload: the retry fails closed. No double charge, but the legitimate retry is blocked."
+            },
+            {
+              "id": "g00-intact",
+              "kind": "downgrade",
+              "carrier_signed": true,
+              "carrier": {
+                "receipt_version": 2,
+                "resource": "https://api.example.com/weather",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "network": "eip155:84532",
+                "content_digest": "8e40d4221e564bc6f8c0d6aacfb96606beaf00f68bc47b5ca0ddf2280a51296b",
+                "order_binding_ref": "1450bd702762c07c72085f29acc13315c0a6ecac4c1d389db772c68ae8a783f6"
+              },
+              "carrier_mac": "dbf1f14bb0b65889f61c6907d19b8149ca94a7e2fba5f84ffb015c3bdb19e2da",
+              "order_binding_artifact": {
+                "version": "order-binding-ref-draft",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xb08d8a0c49fa14d252250cf59b44ca2fe7a221817f02772c621b51ee8cdf2f15",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "expected_failure": "none",
+              "motivating_mutant": null,
+              "note": "Control: signature and digest both hold."
+            },
+            {
+              "id": "g01-binding-removed-version-edited",
+              "kind": "downgrade",
+              "carrier_signed": true,
+              "carrier": {
+                "receipt_version": 1,
+                "resource": "https://api.example.com/weather",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "network": "eip155:84532",
+                "content_digest": "8e40d4221e564bc6f8c0d6aacfb96606beaf00f68bc47b5ca0ddf2280a51296b"
+              },
+              "carrier_mac": "dbf1f14bb0b65889f61c6907d19b8149ca94a7e2fba5f84ffb015c3bdb19e2da",
+              "order_binding_artifact": null,
+              "expected_failure": "signature",
+              "motivating_mutant": "carrier-signature-not-checked",
+              "note": "order_binding_ref removed from the signed carrier and receipt_version set to 1; the signature no longer verifies."
+            },
+            {
+              "id": "g02-payment-fields-removed",
+              "kind": "downgrade",
+              "carrier_signed": true,
+              "carrier": {
+                "receipt_version": 2,
+                "resource": "https://api.example.com/weather",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "network": "eip155:84532",
+                "content_digest": "8e40d4221e564bc6f8c0d6aacfb96606beaf00f68bc47b5ca0ddf2280a51296b",
+                "order_binding_ref": "1450bd702762c07c72085f29acc13315c0a6ecac4c1d389db772c68ae8a783f6"
+              },
+              "carrier_mac": "dbf1f14bb0b65889f61c6907d19b8149ca94a7e2fba5f84ffb015c3bdb19e2da",
+              "order_binding_artifact": {
+                "version": "order-binding-ref-draft-0",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "expected_failure": "digest",
+              "motivating_mutant": "order-binding-not-recomputed",
+              "note": "Carrier intact; the order-binding artifact offered with it has its payment fields removed and its version edited; it does not recompute to the carried ref."
+            },
+            {
+              "id": "g03-version-only-edited",
+              "kind": "downgrade",
+              "carrier_signed": true,
+              "carrier": {
+                "receipt_version": 2,
+                "resource": "https://api.example.com/weather",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "network": "eip155:84532",
+                "content_digest": "8e40d4221e564bc6f8c0d6aacfb96606beaf00f68bc47b5ca0ddf2280a51296b",
+                "order_binding_ref": "1450bd702762c07c72085f29acc13315c0a6ecac4c1d389db772c68ae8a783f6"
+              },
+              "carrier_mac": "dbf1f14bb0b65889f61c6907d19b8149ca94a7e2fba5f84ffb015c3bdb19e2da",
+              "order_binding_artifact": {
+                "version": "order-binding-ref-draft-0",
+                "scheme": "exact",
+                "network": "eip155:84532",
+                "payer": "0xA11ce00000000000000000000000000000000001",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                "value": "10000",
+                "authorization_nonce": "0xb08d8a0c49fa14d252250cf59b44ca2fe7a221817f02772c621b51ee8cdf2f15",
+                "offer_identity_ref": "0df1f6792f5aa482568ff3b6cb39568d5fe0b5f29b7dc7148b5dba400451d4c4"
+              },
+              "expected_failure": "digest",
+              "motivating_mutant": null,
+              "note": "Only the version string of the order-binding artifact is edited; the version is inside the preimage, so the digest changes."
+            },
+            {
+              "id": "g04-unsigned-envelope-sibling-removed",
+              "kind": "downgrade",
+              "carrier_signed": false,
+              "carrier": {
+                "action_ref": "6380a59021012537b0e832a5ff15d2efcc083e7dbc0b33d8d114600abe7cbfd0",
+                "preimage": {
+                  "action_type": "x402.payment.execute",
+                  "agent_id": "buyer-agent-001",
+                  "scope": "x402:payment",
+                  "timestamp": "2026-12-14T15:00:05.000Z"
+                }
+              },
+              "carrier_mac": null,
+              "order_binding_artifact": null,
+              "expected_failure": "none",
+              "motivating_mutant": null,
+              "note": "Our envelope is not signed and sibling refs are envelope-only: removing order_binding_ref leaves action_ref valid. Only a policy that requires the field catches this."
+            }
+          ]
         }
       }
     },
