@@ -1,6 +1,6 @@
 # action_ref — derivation spec
 
-**Version:** 1.3 | **Published:** 2026-05-23 | **Updated:** 2026-06-03 (×2), 2026-07-29 (version negotiation, Domain enforcement), 2026-12-08 (envelope algorithm fields are not committed; post-quantum considerations), 2026-12-08 (follow-up: preimage_format wording; signed anchor records) | **Stable ref (v1):** [`action-ref-v1.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md) | **Stable ref (v2, domain separation):** [`action-ref-v2.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v2.0/docs/spec/action-ref.md) | **History:** [commits](https://github.com/giskard09/argentum-core/commits/main/docs/spec/action-ref.md)
+**Version:** 1.3 | **Published:** 2026-05-23 | **Updated:** 2026-06-03 (×2), 2026-07-29 (version negotiation, Domain enforcement), 2026-12-08 (envelope algorithm fields are not committed; post-quantum considerations), 2026-12-08 (follow-up: preimage_format wording; signed anchor records), 2026-12-14 (not the same primitive as AgentID action_ref v2) | **Stable ref (v1):** [`action-ref-v1.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md) | **Stable ref (v2, domain separation):** [`action-ref-v2.0`](https://github.com/giskard09/argentum-core/blob/action-ref-v2.0/docs/spec/action-ref.md) | **History:** [commits](https://github.com/giskard09/argentum-core/commits/main/docs/spec/action-ref.md)
 
 **ERRATUM (2026-08-25), tag `action-ref-v1.0` only:** the `scope` field-table row
 in that immutable tag reads, in the same sentence, "Free-form non-empty
@@ -200,6 +200,14 @@ public v2 announcement) is tracked outside this spec document — see
 | `timestamp` | string | RFC 3339 UTC with 3-digit millisecond precision. Format: `"2026-05-15T10:00:00.123Z"`. The trailing `Z` is mandatory. |
 
 > **Conversion note:** The W3C CG ai-agent-protocol discussion (issue #34) established epoch-millisecond integer as the application-layer canonical representation for timestamp. The `action_ref` preimage carries an RFC 3339 string, not the integer. Implementations holding epoch-ms integers MUST convert to RFC 3339 UTC with three-digit millisecond precision before hashing. Implementations that hash the epoch-ms integer directly (without conversion) will produce a different digest and are not conformant with this spec.
+
+## Not the same primitive as AgentID `action_ref` v2
+
+AgentID's interop fixtures define an `action_ref` labelled `action_ref_version: 2`: `SHA-256(JCS({agent_id, action_type, scope, timestamp_ms}))`, with `timestamp_ms` a JSON integer in [0, 2^53 − 1] ([`fixtures/action-ref/v2/README.md` at tag `interop-freeze-2026-12-14`](https://github.com/haroldmalikfrimpong-ops/agentid-aps-interop/blob/5e92aa75b63bee973829e733bb63e7626023ea00/fixtures/action-ref/v2/README.md)). The `action_ref` of this spec, in v1 and in v2, carries `timestamp` as an RFC 3339 string (see [Fields](#fields)).
+
+The two share three field names and the JCS + SHA-256 shape. Neither ports to the other: the fourth member differs in name and type, so the same action gives different digests under the two constructions. AgentID v2 is a separate construction, not an implementation of this spec; the Conversion note above applies to implementations of this spec.
+
+The version labels are separate too. AgentID's v2 is not the v2 of this spec ([Version negotiation](#version-negotiation)). On the AgentID side, the `action_ref_version` label beside the value says which recomputation applies. In this spec, the hash string carries the version: a bare 64-character hex string is v1, and `v2:` followed by 64 hex characters is v2. A bare 64-character hex value taken out of its AgentID context has the same syntax as a v1 value of this spec, so the string alone does not say which construction produced it.
 
 ## Definition history — what each published revision says
 
