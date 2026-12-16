@@ -3,7 +3,7 @@
   "generated_at": "2026-11-27T00:26:03.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
-  "set_count": 77,
+  "set_count": 78,
   "sets": {
     "action-ref-v1-baseline.fixture": {
       "path": "examples/conformance/action-ref-v1-baseline.fixture.json",
