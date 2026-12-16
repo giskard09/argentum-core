@@ -204,6 +204,12 @@ def negatives(receipt):
     r["payload"]["hash_algo"] = "sha3-256"
     cases["hash-algo-changed"] = r
 
+    # The other accepted name for the same serialization passes the action_ref check, so only
+    # the signatures can refuse it: they cover the envelope fields, not just action_ref.
+    r = copy.deepcopy(receipt)
+    r["payload"]["preimage_format"] = "jcs-rfc8785"
+    cases["preimage-format-name-swapped-after-signing"] = r
+
     # The trusted keys sign payloads that fail the action_ref check. Both signatures verify:
     # valid signatures do not make a receipt pass the action_ref check. Unless the case is
     # about the digest itself, action_ref is SHA-256(JCS(...)) of what the case sends, so

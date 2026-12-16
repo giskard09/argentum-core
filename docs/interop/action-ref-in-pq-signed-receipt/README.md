@@ -15,7 +15,7 @@ From this folder, with a Python whose `cryptography` package has ML-DSA support 
 with 50.0.2; a system Python with an older `cryptography` will not import it):
 
 ```
-python3 -I example.py      # verifies example.json and runs 19 negative cases, exit 0
+python3 -I example.py      # verifies example.json and runs 20 negative cases, exit 0
 python3 -I mutants.py      # 6 mutants of the verifier, each caught by a negative case
 ```
 
@@ -28,7 +28,7 @@ change. Verification is deterministic.
 - **Payload.** The canonical receipt envelope v1.0 of the spec: `packet_version`,
   `action_ref`, `hash_algo`, `preimage_format` and the four preimage fields.
 - **Signed bytes.** The RFC 8785 (JCS) serialization of the payload. ML-DSA-65 uses the
-  empty context string.
+  empty context string (the library default; the code passes none).
 - **Signatures.** Two independent signatures over the same bytes, one per algorithm, each
   with its public key. This is not a composite-signature format. The `alg` strings
   (`ml-dsa-65`, `ed25519`) are local labels of this example, not registered identifiers.
@@ -70,7 +70,8 @@ each must be refused:
 - one signature with a flipped bit (either algorithm);
 - the preimage and `action_ref` rewritten together;
 - the preimage changed with `action_ref` kept;
-- `hash_algo` changed after signing;
+- `hash_algo` changed after signing (the `action_ref` check refuses it, not the signatures);
+- `preimage_format` changed after signing to the other accepted name, `"jcs-rfc8785"`, so the `action_ref` check passes and only the signatures can refuse it;
 - an ML-DSA-65 signature by an untrusted key;
 - eleven receipts that the trusted keys signed even though they fail the `action_ref`
   check:
@@ -86,7 +87,7 @@ each must be refused:
   In each case `action_ref` is the SHA-256 of the preimage the case sends. There are two
   exceptions. In the non-recomputing case it is all zeros. In the fifth-field case it
   covers the four fields and leaves the extra one uncommitted. Either way, the rule the
-  case names is the only reason left to refuse it. The three-field case is the exception:
+  case names is the only reason left to refuse it. A third caveat: in the three-field case
   the domain check would also refuse it, because the missing `scope` is not a string.
 
 The last bullet is the point of the composition. Valid signatures do not make a receipt
@@ -106,7 +107,7 @@ themselves are tested where they live: in the reference implementation's tests
   collisions (spec, "Post-quantum considerations"; draft-etcheverry-action-ref-05 §9.6).
 - **The signatures** say who stands behind this payload: the action reference plus the
   envelope fields. Each signature is as strong as its algorithm, its implementation and
-  the secrecy of its key. Requiring both means a forger has to break both.
+  the secrecy of its key. Requiring both means a forger has to break both, given keys that stay secret.
 
 ## Receipts signed with classical algorithms before the migration
 
@@ -137,20 +138,21 @@ What it does not show:
 - **Evidence that survives a signature break, if the anchor is itself a signed record.**
   An RFC 3161 timestamp token (anchoring-precedence-ref-v1) or a SCITT receipt (a signed
   inclusion proof) is only as strong as its issuer's signature. A later break of that
-  algorithm reaches it too (spec, "Post-quantum considerations"; draft-05 §9.6, last
+  algorithm reaches it too (spec, "Post-quantum considerations"; for the SCITT receipt, draft-05 §9.6, last
   bullet).
 
 The practical reading: anchoring the `action_ref` of a classically signed receipt keeps
 evidence that its preimage was committed by that time. It covers only the four preimage
 fields, not the envelope fields or the signatures, so it keeps no evidence of who signed.
-Keeping that requires the signer to re-sign or countersign with a still-sound algorithm
-before the classical one breaks. Timestamping the whole signed receipt is a different
+One way to keep it is for the signer to re-sign or countersign with a still-sound
+algorithm before the classical one breaks. Timestamping the whole signed receipt is another
 mechanism and is not covered here.
 
 ## Limits
 
 - This is an example, not a profile. It defines no wire format and no algorithm
-  identifiers. Its only policies are "both must verify" and `packet_version` `"1.0"`.
+  identifiers. Beyond the spec, its policies are "both must verify", `packet_version`
+  `"1.0"`, exactly four preimage fields and the real-instant check on `timestamp`.
 - Nothing here makes the action-ref spec post-quantum. The ML-DSA-65 signature is a
   property of this example's signature layer, not of `action_ref` or of any receipt that
   carries one.
