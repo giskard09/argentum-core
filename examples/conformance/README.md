@@ -30,6 +30,7 @@ each case.
 | [`action-ref-v1-domain-negative/`](./action-ref-v1-domain-negative/) | `main` (no revision pinned) | a rejection for each of the 10 vectors, on the field named in `expect_error_field` |
 | [`timestamp-grammar-negative-v1/`](./timestamp-grammar-negative-v1/) | `main` (no revision pinned) | a rejection at the timestamp grammar gate (`expected`) |
 | [`action-ref-v2/`](./action-ref-v2/) | `main`, section Version negotiation (no revision pinned) | `action_ref_v1` and `action_ref_v2` hex of each of the 3 vectors |
+| [`envelope-algorithm-fields-v1/`](./envelope-algorithm-fields-v1/) | `main` from 6066005, section "Algorithm fields are not committed" (not the tags `action-ref-v1.0` or `action-ref-v2.0`) | the `expected` verdict of each of the 10 vectors: `accept` for the 3 positives, `reject` for the 7 negatives |
 
 Two sets give opposite verdicts on the same inputs. A non-ASCII `scope`
 (`av-003`) and an empty `scope` (`av-007`) are accepted in `aps/vectors.json`

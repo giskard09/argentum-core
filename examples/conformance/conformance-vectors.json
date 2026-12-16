@@ -3,7 +3,7 @@
   "generated_at": "2026-11-27T00:26:03.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
-  "set_count": 77,
+  "set_count": 78,
   "sets": {
     "action-ref-v1-baseline.fixture": {
       "path": "examples/conformance/action-ref-v1-baseline.fixture.json",
@@ -6303,6 +6303,205 @@
             "verification_mode": "asserted",
             "independently_reproduced_by": []
           }
+        }
+      }
+    },
+    "envelope-algorithm-fields-v1": {
+      "path": "examples/conformance/envelope-algorithm-fields-v1/",
+      "files": {
+        "vectors.json": {
+          "set": "envelope-algorithm-fields-v1",
+          "spec": "docs/spec/action-ref.md",
+          "spec_revision": "main from 6066005 (version 1.3, 2026-12-08), section 'Algorithm fields are not committed'",
+          "not_in": [
+            "action-ref-v1.0",
+            "action-ref-v2.0"
+          ],
+          "verdicts": [
+            "accept",
+            "reject"
+          ],
+          "note": "accept = the verifier reports the receipt as verified; reject = it does not. action_ref v1 = SHA-256(JCS(preimage)), selected because the string is bare 64 lowercase hex. motivating_mutant names the verifier defect each negative is built to catch (see mutants.py).",
+          "vectors": [
+            {
+              "id": "pos-01-canonical-fields",
+              "expected": "accept",
+              "motivating_mutant": null,
+              "description": "hash_algo sha256 and preimage_format jcs-rfc8785-v1, as in the spec's envelope example.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": "sha256",
+                "preimage_format": "jcs-rfc8785-v1",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "pos-02-jcs-rfc8785-name",
+              "expected": "accept",
+              "motivating_mutant": "jcs-rfc8785-name-rejected",
+              "description": "preimage_format jcs-rfc8785, the other name the spec accepts.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": "sha256",
+                "preimage_format": "jcs-rfc8785",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "pos-03-fields-absent",
+              "expected": "accept",
+              "motivating_mutant": "absent-fields-rejected",
+              "description": "Both fields absent: the rule applies only to fields that are present.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-01-hash-algo-other-digest-sha256",
+              "expected": "reject",
+              "motivating_mutant": "hash-algo-not-checked",
+              "description": "hash_algo names another function while action_ref is the correct v1 SHA-256 value. The digest recomputes, but a present hash_algo that is not sha256 means not verified.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": "sha3-256",
+                "preimage_format": "jcs-rfc8785-v1",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-02-preimage-format-other-digest-jcs",
+              "expected": "reject",
+              "motivating_mutant": "preimage-format-not-checked",
+              "description": "preimage_format names a serialization that is not RFC 8785 JCS while action_ref is the correct v1 value.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": "sha256",
+                "preimage_format": "json-sort-keys",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-03-hash-algo-selects-derivation",
+              "expected": "reject",
+              "motivating_mutant": "derivation-from-hash-algo",
+              "description": "action_ref is a bare 64-hex string, which selects v1 (SHA-256 over JCS), but it holds SHA3-256 over JCS, matching the declared hash_algo. A verifier that recomputes with the declared function reports it verified; the spec forbids recomputing with declared values.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "89839c733cbb7a5c2ba8bd0605cbff3365c8de874064cbfbcf2bc174375acac2",
+                "hash_algo": "sha3-256",
+                "preimage_format": "jcs-rfc8785-v1",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-04-preimage-format-selects-serialization",
+              "expected": "reject",
+              "motivating_mutant": "serialization-from-preimage-format",
+              "description": "action_ref is SHA-256 over Python's default json.dumps(sort_keys=True), which has spaces after separators, matching the declared preimage_format. A verifier that serializes as declared reports it verified.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "e88ae4d60c4d30b217e05532fdeaefdba728a0b2114b8d740a65bffcf6111c51",
+                "hash_algo": "sha256",
+                "preimage_format": "json-python-default",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-05-hash-algo-case",
+              "expected": "reject",
+              "motivating_mutant": "hash-algo-case-folded",
+              "description": "hash_algo SHA256 in upper case. The spec names the string sha256; a verifier that case-folds accepts a value the spec does not name.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": "SHA256",
+                "preimage_format": "jcs-rfc8785-v1",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-06-preimage-format-prefix",
+              "expected": "reject",
+              "motivating_mutant": "preimage-format-prefix-match",
+              "description": "preimage_format jcs-rfc8785-v2 starts with an accepted name but is not one of them.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": "sha256",
+                "preimage_format": "jcs-rfc8785-v2",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            },
+            {
+              "id": "neg-07-hash-algo-null",
+              "expected": "reject",
+              "motivating_mutant": "null-treated-as-absent",
+              "description": "hash_algo present with the value null: present and not sha256.",
+              "envelope": {
+                "packet_version": "1.0",
+                "action_ref": "c21bfc52c668720c66b1e99a95c2b0f4f6abbcb51039ed0ef2fd21c8c1f113e4",
+                "hash_algo": null,
+                "preimage_format": "jcs-rfc8785-v1",
+                "preimage": {
+                  "agent_id": "agent:example-envelope",
+                  "action_type": "payment.settle",
+                  "scope": "example:envelope-algorithm-fields",
+                  "timestamp": "2026-12-12T15:00:00.000Z"
+                }
+              }
+            }
+          ]
         }
       }
     },
