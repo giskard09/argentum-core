@@ -3,6 +3,7 @@
 **Stable tag:** `verify-failure-mode-ref-v1`
 **Status:** stable
 **Canonical vectors:** [`examples/conformance/verify-failure-mode-ref-v1/vectors.json`](../../examples/conformance/verify-failure-mode-ref-v1/vectors.json)
+**Additive vectors (order of the checks, digest mismatch):** [`examples/conformance/verify-failure-mode-ref-v1/vectors-precedence.json`](../../examples/conformance/verify-failure-mode-ref-v1/vectors-precedence.json)
 **Reference verifier:** [`examples/conformance/verify-failure-mode-ref-v1/verify.py`](../../examples/conformance/verify-failure-mode-ref-v1/verify.py)
 
 ---

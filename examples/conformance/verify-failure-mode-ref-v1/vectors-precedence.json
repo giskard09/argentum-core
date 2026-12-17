@@ -1,0 +1,66 @@
+{
+  "spec_version": "verify-failure-mode-ref-v1",
+  "description": "Additive vectors for the order of classify_verify_attempt(): freshness is decided before sig_valid and digest_match are looked at, and digest_match=false alone on a fresh record is verify_invalid. vectors.json is unchanged.",
+  "vectors": [
+    {
+      "id": "expired-by-expires-at-bad-signature-stale",
+      "description": "expires_at_ms has passed and the signature does not verify. The first code that applies is verify_stale.",
+      "input": {
+        "fetch_ok": true,
+        "sig_valid": false,
+        "digest_match": true,
+        "issued_at_ms": 1782600000000,
+        "expires_at_ms": 1782600500000,
+        "ttl_seconds": null,
+        "now_ms": 1782601000000
+      },
+      "expected_reason": "verify_stale",
+      "expected_policy_action": "DENY"
+    },
+    {
+      "id": "expired-by-ttl-bad-signature-stale",
+      "description": "The ttl bound has passed and the signature does not verify.",
+      "input": {
+        "fetch_ok": true,
+        "sig_valid": false,
+        "digest_match": true,
+        "issued_at_ms": 1782500000000,
+        "expires_at_ms": null,
+        "ttl_seconds": 3600,
+        "now_ms": 1782601000000
+      },
+      "expected_reason": "verify_stale",
+      "expected_policy_action": "DENY"
+    },
+    {
+      "id": "expired-by-ttl-bad-digest-stale",
+      "description": "The ttl bound has passed and the digest does not match.",
+      "input": {
+        "fetch_ok": true,
+        "sig_valid": true,
+        "digest_match": false,
+        "issued_at_ms": 1782500000000,
+        "expires_at_ms": null,
+        "ttl_seconds": 3600,
+        "now_ms": 1782601000000
+      },
+      "expected_reason": "verify_stale",
+      "expected_policy_action": "DENY"
+    },
+    {
+      "id": "fresh-bad-digest-invalid",
+      "description": "Within both bounds, the signature verifies and the digest does not match.",
+      "input": {
+        "fetch_ok": true,
+        "sig_valid": true,
+        "digest_match": false,
+        "issued_at_ms": 1782600000000,
+        "expires_at_ms": 1782700000000,
+        "ttl_seconds": 3600,
+        "now_ms": 1782601000000
+      },
+      "expected_reason": "verify_invalid",
+      "expected_policy_action": "DENY"
+    }
+  ]
+}

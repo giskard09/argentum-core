@@ -35,7 +35,10 @@ data = json.loads(vectors_path.read_text())
 passed = 0
 failed = 0
 
-for v in data["vectors"]:
+precedence_path = Path(__file__).parent / "vectors-precedence.json"
+precedence = json.loads(precedence_path.read_text())["vectors"]
+
+for v in data["vectors"] + precedence:
     vid = v["id"]
     inp = v["input"]
     verify_mode = inp.get("verify_mode", "fail_closed")
