@@ -1,6 +1,6 @@
 {
   "export_version": "conformance-export-v0-draft",
-  "generated_at": "2026-11-27T00:26:03.000Z",
+  "generated_at": "2026-12-17T23:49:05.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
   "note": "Draft aggregation of every conformance vector set in this repo. Public discovery route and final field-naming convention are deliberately NOT decided here — pending convergence with Kenneives/CTEF (agentgraph.co/.well-known/cte-test-vectors.json pattern, A2A#1628) so the ecosystem doesn't end up with two competing conventions. Each set's `files` map preserves the original vectors.json/fixture.json bytes unmodified.",
@@ -18257,6 +18257,72 @@
     "verify-failure-mode-ref-v1": {
       "path": "examples/conformance/verify-failure-mode-ref-v1/",
       "files": {
+        "vectors-precedence.json": {
+          "spec_version": "verify-failure-mode-ref-v1",
+          "description": "Additive vectors for the order of classify_verify_attempt(): freshness is decided before sig_valid and digest_match are looked at, and digest_match=false alone on a fresh record is verify_invalid. vectors.json is unchanged.",
+          "vectors": [
+            {
+              "id": "expired-by-expires-at-bad-signature-stale",
+              "description": "expires_at_ms has passed and the signature does not verify. The first code that applies is verify_stale.",
+              "input": {
+                "fetch_ok": true,
+                "sig_valid": false,
+                "digest_match": true,
+                "issued_at_ms": 1782600000000,
+                "expires_at_ms": 1782600500000,
+                "ttl_seconds": null,
+                "now_ms": 1782601000000
+              },
+              "expected_reason": "verify_stale",
+              "expected_policy_action": "DENY"
+            },
+            {
+              "id": "expired-by-ttl-bad-signature-stale",
+              "description": "The ttl bound has passed and the signature does not verify.",
+              "input": {
+                "fetch_ok": true,
+                "sig_valid": false,
+                "digest_match": true,
+                "issued_at_ms": 1782500000000,
+                "expires_at_ms": null,
+                "ttl_seconds": 3600,
+                "now_ms": 1782601000000
+              },
+              "expected_reason": "verify_stale",
+              "expected_policy_action": "DENY"
+            },
+            {
+              "id": "expired-by-ttl-bad-digest-stale",
+              "description": "The ttl bound has passed and the digest does not match.",
+              "input": {
+                "fetch_ok": true,
+                "sig_valid": true,
+                "digest_match": false,
+                "issued_at_ms": 1782500000000,
+                "expires_at_ms": null,
+                "ttl_seconds": 3600,
+                "now_ms": 1782601000000
+              },
+              "expected_reason": "verify_stale",
+              "expected_policy_action": "DENY"
+            },
+            {
+              "id": "fresh-bad-digest-invalid",
+              "description": "Within both bounds, the signature verifies and the digest does not match.",
+              "input": {
+                "fetch_ok": true,
+                "sig_valid": true,
+                "digest_match": false,
+                "issued_at_ms": 1782600000000,
+                "expires_at_ms": 1782700000000,
+                "ttl_seconds": 3600,
+                "now_ms": 1782601000000
+              },
+              "expected_reason": "verify_invalid",
+              "expected_policy_action": "DENY"
+            }
+          ]
+        },
         "vectors.json": {
           "spec_version": "verify-failure-mode-ref-v1",
           "description": "Generalizes the fail-open/fail-closed distinction from azender1/SafeAgent#12 (attestation_unreachable vs attestation_stale) into a mechanism-neutral spec: any pre-action gate that consumes external verification evidence (signed attestation, scan finding, revocation check) must classify a failed verify step into exactly one of three DISTINCT reason codes before applying policy. Collapsing any two of them into a single generic 'denied' bucket loses information an operator needs to respond correctly.",
