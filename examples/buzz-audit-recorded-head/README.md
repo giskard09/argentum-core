@@ -21,8 +21,9 @@ chain hash uses no key, so a writer with database access can change a row and re
 every hash after it. The walk then passes.
 
 The open pull request [#2715](https://github.com/block/buzz/pull/2715) adds `--expect-head N`,
-which fails unless the verified head has reached `seq` N. It compares the `seq` only, so a
-rewrite of the same or greater length passes it too.
+which fails unless the verified head has reached `seq` N. It is aimed at a cut tail and
+compares the `seq` only, so a rewrite of the same or greater length passes it. That
+branch already reports `head_hash` alongside `head_seq`.
 
 A recorded head catches that, provided the later check asks **whether the row at the
 recorded `seq` still has the recorded hash**. Looking only for a head with an earlier
