@@ -38,8 +38,8 @@ itself succeeded.
 |------|---------|
 | `verify_ok` | Evidence source reachable, signature valid, digest matches, within freshness bound. |
 | `verify_unreachable` | The evidence source could not be reached (network error, timeout, DNS failure) before any content was received. No claim about the evidence's validity can be made — this is an availability fact, not a safety fact. |
-| `verify_stale` | The evidence source responded and returned a signed, structurally valid record, but the record's freshness bound (`issued_at + ttl_seconds`, or explicit `expires_at`) has passed. The evidence exists and may have been valid once, but cannot be trusted as current. |
-| `verify_invalid` | The evidence source responded with a record that is fresh (within its freshness bound) but fails structural or cryptographic verification (signature does not verify against the declared key, or the canonical digest does not match the signed payload). The evidence is actively contradicted, not merely absent or expired. |
+| `verify_stale` | The evidence source responded, and the record's freshness bound (`expires_at_ms`, or `issued_at_ms` plus `ttl_seconds`) has passed. This is decided before `sig_valid` and `digest_match` are looked at, so the code makes no claim about the signature or the digest: they may not have been checked, or may have failed. The record cannot be trusted as current. |
+| `verify_invalid` | The evidence source responded, no freshness bound that applies has passed, and `sig_valid` or `digest_match` is false (the signature does not verify against the declared key, or the canonical digest does not match the signed payload). The evidence is actively contradicted, not merely absent or expired. |
 
 ## Reference classification
 
@@ -74,6 +74,9 @@ def policy_action(reason, verify_mode):
 A gate must never collapse two of the four codes into a single generic "denied"/"error"
 value. An auditor reading the record needs to tell `verify_unreachable` (retry infra) from
 `verify_invalid` (investigate compromise) from `verify_stale` (evidence aged out, re-fetch).
+The codes are assigned in the order of `classify_verify_attempt()`, and only the first that
+applies is returned. A record that is both expired and badly signed is `verify_stale`, so
+`verify_stale` must not be read as saying that the signature verified.
 See `negative_vectors[0]` (`collapsed-unreachable-and-invalid`) in the canonical vectors for
 the reference failure this invariant rules out.
 
