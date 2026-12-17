@@ -20,6 +20,10 @@ entry and prints the head, and its help text says to record that head elsewhere.
 chain hash uses no key, so a writer with database access can change a row and recompute
 every hash after it. The walk then passes.
 
+The open pull request [#2715](https://github.com/block/buzz/pull/2715) adds `--expect-head N`,
+which fails unless the verified head has reached `seq` N. It compares the `seq` only, so a
+rewrite of the same or greater length passes it too.
+
 A recorded head catches that, provided the later check asks **whether the row at the
 recorded `seq` still has the recorded hash**. Looking only for a head with an earlier
 `seq` catches a cut tail, but not a rewrite of the same or greater length.
@@ -48,12 +52,12 @@ create a timestamp**: it compares against a head held in memory.
 
 ## Prior work upstream
 
-- @SeanGearin described the unverifiable and truncatable chain
+- SeanGearin described the unverifiable and truncatable chain
   ([#2620](https://github.com/block/buzz/issues/2620)) and proposed a fix
   ([#2715](https://github.com/block/buzz/pull/2715)).
-- @StevenMih proposed a signed checkpoint over the head in a comment on #2620
-  (9 November 2026).
-- @duczer99 reported the field-boundary collision in the earlier encoding
+- Steven Mih proposed a signed checkpoint over the head in a comment on #2620
+  (9 November 2026), noting there that a writer who recomputes the unkeyed chain can rewrite it.
+- duczer99 reported the field-boundary collision in the earlier encoding
   ([#4173](https://github.com/block/buzz/issues/4173)); the version 2 encoding read here
   frames every field with its length
   (change [#7492](https://github.com/block/buzz/pull/7492)).
