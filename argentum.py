@@ -1684,6 +1684,10 @@ async def self_certify_provider(request: Request):
     folder = conformance_path[len(_CONFORMANCE_BASE) + 1:].split("/")[0].lower().strip()
     if not folder:
         return JSONResponse({"error": "could not extract folder name from conformance_path"}, status_code=422)
+    # "." and ".." are collapsed by the HTTP client in the GitHub URL below: the check would run
+    # on examples/conformance or on examples, which always exist, and the name would be stored.
+    if folder in (".", ".."):
+        return JSONResponse({"error": "conformance_path must name a folder under " + _CONFORMANCE_BASE}, status_code=422)
 
     # Reservado: los tiers explícitos (aps, nobulex, nexus) requieren activación admin.
     # Self-certify es para providers nuevos — no puede impersonar un tier existente.
@@ -1705,7 +1709,7 @@ async def self_certify_provider(request: Request):
     _self_certify_last[api_key] = now_ts
 
     # Verificar vía GitHub API que la carpeta existe y tiene contenido
-    gh_url = f"https://api.github.com/repos/{_SELF_CERTIFY_REPO}/contents/{_CONFORMANCE_BASE}/{folder}"
+    gh_url = f"https://api.github.com/repos/{_SELF_CERTIFY_REPO}/contents/{_CONFORMANCE_BASE}/{_quote(folder, safe='')}"
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             r = await client.get(gh_url, headers={"Accept": "application/vnd.github+json",
