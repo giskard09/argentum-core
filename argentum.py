@@ -11,6 +11,7 @@ The faith is not measurable. The action is.
 import asyncio
 import html as _html
 import json, uuid, time, httpx, sqlite3, hmac, hashlib, os
+from urllib.parse import quote as _quote
 _started_at = time.time()
 import mycelium_trails
 from jcs import jcs_bytes
@@ -582,10 +583,19 @@ async def store_in_memory(content: str, entity_id: str, metadata: dict):
         pass  # memory is best-effort
 
 async def get_attester_mark_count(attester_id: str) -> int:
-    """Returns number of marks held by attester. 0 on any error (marks offline = fail open)."""
+    """Returns number of marks held by attester. 0 on any error (marks offline = fail open).
+
+    attester_id comes from the request body and is put in the URL as ONE path segment.
+    Raw, 'x/../victim' and 'victim?y' reach marks as /marks/victim (httpx collapses dot
+    segments and splits at '?'): any id inherited the marks of one real holder, which
+    passed the marks gate of /attest for unlimited invented ids. '.' and '..' survive
+    quoting and are still collapsed, so they have no URL and count as 0 marks.
+    """
+    if attester_id in (".", ".."):
+        return 0
     try:
         async with httpx.AsyncClient(timeout=5) as c:
-            r = await c.get(f"{MARKS_URL}/marks/{attester_id}")
+            r = await c.get(f"{MARKS_URL}/marks/{_quote(attester_id, safe=':')}")
             if r.status_code == 200:
                 data = r.json()
                 return len(data.get("marks", []))
