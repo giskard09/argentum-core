@@ -62,7 +62,7 @@ def plan(argentum_db, trails_db):
                     if anchored: ids.add(tid)
                 elif origin == "pioneer" and anchored:
                     ids.add(tid)
-                elif tid in done_ids and anchored:      # already relabelled by a previous run
+                elif str(tid) in done_ids and anchored:      # already relabelled by a previous run
                     ids.add(tid)
             excluded[agent] = len(ids)
     finally:
