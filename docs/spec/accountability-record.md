@@ -56,14 +56,14 @@ not, by that alone, point at a join record; walking from one to the other
 needs both identifiers recorded side by side, and no spec here defines that
 link yet.
 
-Two concrete instances already in this repo's conformance sets show the
-layers in production use, independently of each other:
+Two concrete instances already in this repo's conformance sets exercise two
+of the four layers on concrete data, independently of each other:
 
-- **Threshold signing in production.** `examples/conformance/signing-trust-ref/signing-trust-ref-v1.fixture.json` carries a `multi_party` vector: `signer_id = "tkc:2-of-3:<key1>;<key2>;<key3>"` — a 2-of-3 threshold assertion where no single signer can forge the record. It covers a real `action_ref` from the `presidio-x402` fixture set.
-- **Precedence in production.** `examples/conformance/anchoring-precedence-ref/vectors.json`, vector `precedence-positive-001`: production trail `b4377bcd-7342-4f7d-bdb3-daf41201bd47`, on-chain Arbitrum anchor preceding the outcome by a 599-second margin, all five `anchoring-precedence-ref-v1` invariants passing.
+- **Threshold signing in a conformance vector.** `examples/conformance/signing-trust-ref/signing-trust-ref-v1.fixture.json` carries a `multi_party` vector: `signer_id = "tkc:2-of-3:<key1>;<key2>;<key3>"` — a 2-of-3 threshold assertion where no single signer can forge the record. It covers an `action_ref` from the `presidio-x402` fixture set. It is a fixture: no trail in the production trails database carries a `tkc:` signer or a multi-party signature (checked 2026-12-21).
+- **Precedence on a recorded trail.** `examples/conformance/anchoring-precedence-ref/vectors.json`, vector `precedence-positive-001`: trail `b4377bcd-7342-4f7d-bdb3-daf41201bd47`, recorded in the production trails database on 2026-06-28 under the demo identifier `did:ao:composed-demo:2026-06-28` (service `agentoracle-v1`), not a customer's production use; on-chain Arbitrum anchor preceding the outcome by a 599-second margin, all five `anchoring-precedence-ref-v1` invariants passing.
 
-These are cited here as evidence that each layer is not theoretical — not
-as a claim that a single action currently carries all four layers stitched
+These are cited here as evidence that each layer has been exercised on concrete data, not
+as evidence of use in production, and not as a claim that a single action currently carries all four layers stitched
 together. Composing all four on one action is a valid next step, not
 something this doc asserts has already happened.
 
