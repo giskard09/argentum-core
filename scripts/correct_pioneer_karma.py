@@ -22,7 +22,7 @@ Trails are never deleted. Nothing of third parties is touched (only OWN_AGENTS).
 STOP THE ARGENTUM SERVER BEFORE --apply (sudo systemctl stop <argentum unit>), then pass --confirm-server-stopped; the
 script also tries to take an exclusive lock on both databases and refuses if a writer holds them. Restore, with the
 server stopped: copy the backup file named in the audit tables over the database and delete its -wal and -shm files.
-The karma subtracted is n = min(own anchored trails, verified_actions): karma per trail was only added from commit
+The karma subtracted is n = min(own anchored trails, verified_actions - verified actions of the agent in `actions`): karma per trail was only added from commit
 ef67ac2 (2026-06-06), so trails anchored before it never added any. If that would still take karma below 0 the script
 refuses unless --accept-clamp (recorded in the audit). Idempotency is per agent (an agent with an audit row is skipped);
 trails wrongly counted before the deploy of #240 and not covered by this criterion are not corrected here.
@@ -93,9 +93,13 @@ def plan(argentum_db, trails_db):
                 rows.append({"agent_id": agent, "excluded": own, "status": "already corrected", "audit": au}); continue
             k, kr, va = row
             kr = float(kr if kr is not None else k)
-            n = min(own, va)                              # karma per trail exists only from ef67ac2: never more than verified_actions
+            act_n, act_karma = (a.execute("SELECT COUNT(*), COALESCE(SUM(karma_value), 0) FROM actions WHERE entity_id=? AND status='verified'", (agent,)).fetchone()
+                                if _has(a, "actions") else (0, 0))
+            # verified_actions = verified ACTIONS (karma_value each) + anchored TRAILS (1 each, only from ef67ac2): the actions are not ours to
+            # subtract here (attestations between our own accounts are a separate criterion)
+            n = min(own, max(0, va - act_n))
             new_kr, new_va = kr - n, va - n
-            rows.append({"agent_id": agent, "excluded": n, "own_anchored": own, "before_karma": int(kr), "after_karma": int(max(0.0, new_kr)),
+            rows.append({"agent_id": agent, "excluded": n, "own_anchored": own, "actions_verified": act_n, "actions_karma": act_karma, "before_karma": int(kr), "after_karma": int(max(0.0, new_kr)),
                          "before_real": kr, "after_real": max(0.0, new_kr), "before_actions": va, "after_actions": new_va,
                          "clamped": new_kr < 0, "status": "to correct"})
         return relabels, rows
@@ -191,7 +195,7 @@ def apply_karma(argentum_db, rows, backup_path, backup_sha, commit, now):
 
 def plan_sha256(relabels, rows):
     """Hash of exactly what --apply would do: the ids to relabel and the karma numbers per agent."""
-    keys = ("agent_id", "excluded", "before_real", "after_real", "before_actions", "after_actions", "status")
+    keys = ("agent_id", "excluded", "actions_verified", "actions_karma", "before_real", "after_real", "before_actions", "after_actions", "status")
     doc = {"relabels": sorted((r["trail_id"], r["before"], r["after"]) for r in relabels),
            "karma": [[r.get(k) for k in keys] for r in rows]}
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
@@ -244,7 +248,7 @@ def main(argv=None):
             if r["before_real"] != r["before_karma"]:
                 print(f"    note: {r['agent_id']} total_karma {r['before_karma']} differs from total_karma_real {r['before_real']:g} (a slash?)")
             print(f"  karma {r['agent_id']}: {r['before_karma']} -> {r['after_karma']}, verified_actions {r['before_actions']} -> {r['after_actions']}"
-                  f" (subtracting {r['excluded']} = min({r['own_anchored']} anchored own trails, verified_actions)){' WOULD GO BELOW 0' if r['clamped'] else ''} [{r['status']}]")
+                  f" (subtracting {r['excluded']} = min({r['own_anchored']} anchored own trails, verified_actions - {r['actions_verified']} verified action(s) worth {r['actions_karma']:g} karma that stay){' WOULD GO BELOW 0' if r['clamped'] else ''} [{r['status']}]")
         elif r.get("audit"):
             au = r["audit"]
             print(f"  karma {r['agent_id']}: already corrected (audit: {au[1]:g} -> {au[2]:g}, verified_actions {au[3]} -> {au[4]}, {au[0]} trails excluded)")
