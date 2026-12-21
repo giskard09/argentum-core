@@ -198,7 +198,7 @@ enforcement risk or regulatory intent.*
 *Verified against primary sources on 2026-08-05.*
 
 - [argentum-core](https://github.com/giskard09/argentum-core) specification published, with conformance fixtures under `examples/conformance/` verifiable at `https://argentum-api.rgiskard.xyz/trails/verify`
-- Mycelium Providers in production (see [PROVIDERS.md](../../PROVIDERS.md)): azender1 / SafeAgent (Verified Provider, since 2026-06) and TKCollective / AgentOracle + AgentTrust (Declared Provider, since 2026-06)
+- Mycelium Providers (see [PROVIDERS.md](../../PROVIDERS.md)): azender1 / SafeAgent (Verified Provider, production trails 2026-06) and TKCollective / AgentOracle + AgentTrust (Declared Provider, trails 2026-06). Neither has recorded production trails after 2026-06-30 (checked 2026-12-21); PROVIDERS.md holds the current status
 - Conformance tooling published as a pinned GitHub Action: [giskard09/action-ref-conformance](https://github.com/giskard09/action-ref-conformance) — the claim is a green run against the frozen `action-ref-v1-jcs-sha256` profile, not a badge
 - action_ref derivation (JCS RFC 8785 + SHA-256) cross-validated by independent implementations built without reference to ours
 - **Correction to v1.1:** AGT PR [microsoft/agent-governance-toolkit#2415](https://github.com/microsoft/agent-governance-toolkit/pull/2415) was listed as "open for review". It is **closed without merge**. It should not be cited as an integration in progress.
