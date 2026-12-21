@@ -3306,7 +3306,9 @@ async def nexus_trail(request: Request):
         negotiation_ref_status = "malformed_empty"
     preimage = body.get("preimage") or {}
     _origin_raw = body.get("origin", "nexus")
-    origin_val = _origin_raw if _origin_raw in ("nexus", "pioneer") else "nexus"
+    # "buyer": the operator's own purchasing agent anchoring its daily manifest. Not a client of this service:
+    # no karma and the dashboard shows it as internal (only "nexus" is labelled client).
+    origin_val = _origin_raw if _origin_raw in ("nexus", "pioneer", "buyer") else "nexus"
     billing_api_key = (body.get("api_key") or "").strip() or None
 
     agent_id = preimage.get("agent_id", "")
@@ -3467,7 +3469,7 @@ async def nexus_trail(request: Request):
                                 hook, tid, tx,
                                 datetime.now(timezone.utc).isoformat(),
                             )
-            _threading.Thread(target=_do_anchor, args=(trail_id, action_ref, agent_id, "nexus"), daemon=True).start()
+            _threading.Thread(target=_do_anchor, args=(trail_id, action_ref, agent_id, origin_val), daemon=True).start()
         else:
             # Anchor deshabilitado — no sumar karma (sin verificación on-chain)
             pass
