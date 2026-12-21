@@ -288,7 +288,8 @@ relationships *among* the providers; this third property describes the relations
 *between the whole set and whatever it ultimately anchors to*.
 
 **An uncomfortable fact worth stating plainly, not leaving implicit:** `AnchorRegistry`
-anchors on Base, Arbitrum One, and Ink — three OP-stack rollups, each with a centralized
+anchors on Base, Arbitrum One, and Ink — three rollups (Arbitrum One runs Nitro; this
+spec described Base and Ink as OP-stack and the OP-stack label is unchanged here), each with a centralized
 sequencer (Offchain Labs for Arbitrum, Coinbase for Base, Ink's own team for Ink), not
 Bitcoin-style decentralized proof-of-work. `AnchorRegistry` itself is permissionless and
 ownerless as a contract — anyone can call `anchor()`, no admin key controls it — but the

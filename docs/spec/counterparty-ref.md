@@ -215,7 +215,11 @@ A verifier who holds `counterparty_ref` and `counterparty_ref_anchor` can:
    independently proven time: a producer can declare a time that is consensus-valid yet
    earlier than the block's true position. Same caveat, and same consequence for any
    ordering check that compares against it, as in
-   [anchoring-precedence-ref-v1](anchoring-precedence-ref-v1.md).
+   [anchoring-precedence-ref-v1](anchoring-precedence-ref-v1.md). On a rollup the producer is
+   the sequencer, and its timestamp is bounded by per-chain parameters rather than by the
+   parent chain's clock (on Arbitrum Nitro chains, `delaySeconds`/`futureSeconds` from
+   `maxTimeVariation()`): see the sequencer-set timestamp caveat in the same document, and
+   declare a lag bound `d` before comparing this time with another clock.
 
 No cooperation from the provider is required after step 1. The anchor is verifiable by any
 party with access to an RPC for the declared `chain_id`. A public RPC is a third party in
