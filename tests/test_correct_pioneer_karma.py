@@ -12,12 +12,16 @@ cpk = importlib.util.module_from_spec(spec); spec.loader.exec_module(cpk)
 P, G = "pioneer-agent-001", "giskard-self"
 
 
-def _dbs(tmp_path, wisdom, trails):
+def _dbs(tmp_path, wisdom, trails, actions=()):
     a, t = tmp_path / "argentum.db", tmp_path / "trails.db"
     c = sqlite3.connect(a)
     c.execute("CREATE TABLE wisdom (entity_id TEXT PRIMARY KEY, entity_name TEXT, entity_type TEXT, total_karma INTEGER, verified_actions INTEGER DEFAULT 0, attestations_given INTEGER DEFAULT 0, last_action TEXT, total_karma_real REAL)")
     for e, k, va in wisdom:
         c.execute("INSERT INTO wisdom (entity_id, entity_name, entity_type, total_karma, verified_actions, total_karma_real) VALUES (?,?,?,?,?,?)", (e, e, "agent", k, va, float(k)))
+    if actions:
+        c.execute("CREATE TABLE actions (id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT, status TEXT, karma_value INTEGER)")
+        for e, status, kv in actions:
+            c.execute("INSERT INTO actions (entity_id, status, karma_value) VALUES (?,?,?)", (e, status, kv))
     c.commit(); c.close()
     c = sqlite3.connect(t)
     c.execute("CREATE TABLE trails (trail_id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT, origin TEXT, tx_hash TEXT, action_ref TEXT)")
@@ -204,3 +208,19 @@ def test_dry_run_notes_when_total_karma_and_real_differ(tmp_path, capsys):
     c = sqlite3.connect(a); c.execute("UPDATE wisdom SET total_karma_real=490.5 WHERE entity_id=?", (P,)); c.commit(); c.close()
     cpk.main(["--argentum-db", a, "--trails-db", t])
     assert "differs from total_karma_real" in capsys.readouterr().out
+
+
+def test_a_verified_action_of_the_agent_and_its_karma_stay(tmp_path, capsys):
+    # 1 verified action worth 20 + 60 anchored trails: karma 80, verified 61 -> 20 / 1
+    a, t = _dbs(tmp_path, [(P, 80, 61)], [(P, "pioneer", 60, True)], actions=[(P, "verified", 20), (P, "disputed", 10), ("other", "verified", 5)])
+    cpk.main(["--argentum-db", a, "--trails-db", t]); out = capsys.readouterr().out
+    assert "80 -> 20" in out and "verified_actions 61 -> 1" in out and "1 verified action(s) worth 20 karma that stay" in out
+    cpk.main(_apply_args(a, t, tmp_path / "bk"))
+    assert _w(a, P) == (20, 1)
+
+
+def test_the_plan_hash_changes_when_the_actions_change(tmp_path):
+    a, t = _dbs(tmp_path, [(P, 80, 61)], [(P, "pioneer", 60, True)], actions=[(P, "verified", 20)])
+    h1 = cpk.plan_sha256(*cpk.plan(a, t))
+    c = sqlite3.connect(a); c.execute("UPDATE actions SET karma_value=25"); c.commit(); c.close()
+    assert cpk.plan_sha256(*cpk.plan(a, t)) != h1
