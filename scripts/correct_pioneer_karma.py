@@ -198,7 +198,20 @@ def plan_sha256(relabels, rows):
 
 
 def assert_not_in_use(*paths):
-    """Refuse if another process holds a write lock on a database (the server must be stopped before --apply)."""
+    """Best-effort guard, NOT proof that the server is stopped (the operator stops it and passes --confirm-server-stopped):
+    refuses if a -wal or -shm file exists next to a database (a live server keeps them), if `systemctl is-active` reports
+    an argentum unit active, or if another process holds a write lock right now. An idle connection or a reader passes."""
+    import glob, shutil, subprocess
+    for p in paths:
+        extra = [f for f in (os.path.abspath(p) + "-wal", os.path.abspath(p) + "-shm") if os.path.exists(f)]
+        if extra:
+            raise SystemExit(f"refused: {', '.join(os.path.basename(f) for f in extra)} exists: a server (or a crashed one) may still hold {p}; "
+                             "stop it cleanly (a clean stop removes them) before --apply")
+    if shutil.which("systemctl"):
+        for unit in ("argentum", "argentum-core", "argentum-api"):
+            r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True)
+            if r.stdout.strip() == "active":
+                raise SystemExit(f"refused: systemd unit {unit} is active; stop it before --apply")
     for p in paths:
         c = sqlite3.connect(os.path.abspath(p), timeout=0)
         try:
@@ -228,6 +241,8 @@ def main(argv=None):
         print("  no trails to relabel")
     for r in rows:
         if "before_karma" in r:
+            if r["before_real"] != r["before_karma"]:
+                print(f"    note: {r['agent_id']} total_karma {r['before_karma']} differs from total_karma_real {r['before_real']:g} (a slash?)")
             print(f"  karma {r['agent_id']}: {r['before_karma']} -> {r['after_karma']}, verified_actions {r['before_actions']} -> {r['after_actions']}"
                   f" (subtracting {r['excluded']} = min({r['own_anchored']} anchored own trails, verified_actions)){' WOULD GO BELOW 0' if r['clamped'] else ''} [{r['status']}]")
         elif r.get("audit"):

@@ -189,3 +189,18 @@ def test_rerun_after_a_crash_between_the_two_databases_computes_the_same_karma(t
     cpk.apply_relabel(t, relabels, "b", "h", "c", dt.datetime.now(dt.timezone.utc))      # trails.db done, argentum.db not yet
     relabels2, rows2 = cpk.plan(a, t)
     assert relabels2 == [] and [(r["agent_id"], r["after_karma"]) for r in rows2] == [(r["agent_id"], r["after_karma"]) for r in rows]
+
+
+def test_apply_refuses_when_a_wal_or_shm_file_exists(tmp_path):
+    a, t = _case(tmp_path)
+    args = _apply_args(a, t, tmp_path / "bk")
+    open(t + "-wal", "w").close()
+    with pytest.raises(SystemExit) as e: cpk.main(args)
+    assert "wal" in str(e.value) and _w(a, P) == (500, 480)
+
+
+def test_dry_run_notes_when_total_karma_and_real_differ(tmp_path, capsys):
+    a, t = _case(tmp_path)
+    c = sqlite3.connect(a); c.execute("UPDATE wisdom SET total_karma_real=490.5 WHERE entity_id=?", (P,)); c.commit(); c.close()
+    cpk.main(["--argentum-db", a, "--trails-db", t])
+    assert "differs from total_karma_real" in capsys.readouterr().out
