@@ -124,3 +124,29 @@ def test_duplicate_nexus_receipt_does_not_add_karma_twice(tmp_path, monkeypatch)
     b = _body("client-agent-test", "nexus")
     cl.post("/nexus/trail", json=b); cl.post("/nexus/trail", json=b)
     assert _karma(a, "client-agent-test") == 1
+
+
+def test_duplicate_reports_the_stored_anchor_status_not_one_deduced_from_tx_hash(tmp_path, monkeypatch):
+    a, cl = _setup(tmp_path, monkeypatch)
+    b = _body("buyer-agent-001", "buyer")
+    cl.post("/nexus/trail", json=b)
+    import mycelium_trails
+    c = mycelium_trails._connect(a.TRAILS_DB)
+    c.execute("UPDATE trails SET anchor_status='failed', anchor_block=NULL WHERE action_ref=?", (b["action_ref"],)); c.commit(); c.close()
+    d = cl.post("/nexus/trail", json=b).json()
+    assert d["anchor_status"] == "failed" and d["anchor"] == "failed" and d["tx_hash"]
+    c = mycelium_trails._connect(a.TRAILS_DB)
+    c.execute("UPDATE trails SET anchor_status='confirmed', anchor_block=123 WHERE action_ref=?", (b["action_ref"],)); c.commit(); c.close()
+    d = cl.post("/nexus/trail", json=b).json()
+    assert d["anchor_status"] == "confirmed" and d["anchor_block"] == 123
+
+
+def test_lookup_by_action_ref_returns_the_earliest_trail(tmp_path, monkeypatch):
+    a, cl = _setup(tmp_path, monkeypatch)
+    import mycelium_trails
+    c = mycelium_trails._connect(a.TRAILS_DB)
+    for i, ts in enumerate(("2026-12-22T00:00:02+00:00", "2026-12-22T00:00:01+00:00")):
+        c.execute("INSERT INTO trails (trail_id, agent_id, service, operation, timestamp, action_ref, origin, signature_ref) VALUES (?,?,?,?,?,?,?,?)",
+                  (f"t{i}", "ag", "s", "o", ts, "r" * 64, "buyer", f"sig{i}"))
+    c.commit(); c.close()
+    assert mycelium_trails.get_trail_by_action_ref(a.TRAILS_DB, "ag", "r" * 64)["trail_id"] == "t1"

@@ -3403,7 +3403,9 @@ async def nexus_trail(request: Request):
             "negotiation_ref_status": existing.get("negotiation_ref_status"),
             "payment_hash": existing.get("delegation_ref"),
             "trail_status": "committed",
-            "anchor": "confirmed" if existing.get("tx_hash") else ("pending" if _ARB_PAY_OK else "disabled"),
+            "anchor": existing.get("anchor_status") or ("pending" if _ARB_PAY_OK else "disabled"),
+            "anchor_status": existing.get("anchor_status"),
+            "anchor_block": existing.get("anchor_block"),
             "duplicate": True,
         }, status_code=200)
 

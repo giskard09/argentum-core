@@ -459,6 +459,7 @@ def get_trail_by_action_ref(db_path: str, agent_id: str, action_ref: str) -> Opt
                    parent_trail_id, root_trail_id, negotiation_ref, negotiation_ref_status, action_ref,
                    tx_hash, origin, anchor_status, anchor_block, preimage_json
             FROM trails WHERE agent_id=? AND action_ref=?
+            ORDER BY timestamp ASC, rowid ASC LIMIT 1
             """,
             (agent_id, action_ref),
         ).fetchone()
