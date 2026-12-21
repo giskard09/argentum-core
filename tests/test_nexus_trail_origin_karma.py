@@ -94,3 +94,33 @@ def test_unknown_origin_is_still_treated_as_nexus(tmp_path, monkeypatch):
     b = _body("odd-agent-test", "something-else")
     assert cl.post("/nexus/trail", json=b).status_code in (200, 201)
     assert _trail(a, b["action_ref"])["origin"] == "nexus"
+
+
+def test_response_carries_the_recorded_origin(tmp_path, monkeypatch):
+    a, cl = _setup(tmp_path, monkeypatch)
+    r = cl.post("/nexus/trail", json=_body("buyer-agent-001", "buyer"))
+    assert r.status_code == 201 and r.json()["origin"] == "buyer"
+    r = cl.post("/nexus/trail", json=_body("odd-agent-test", "something-else"))
+    assert r.json()["origin"] == "nexus"
+
+
+def test_resending_the_same_receipt_returns_the_existing_trail(tmp_path, monkeypatch):
+    a, cl = _setup(tmp_path, monkeypatch)
+    b = _body("buyer-agent-001", "buyer")
+    first = cl.post("/nexus/trail", json=b)
+    second = cl.post("/nexus/trail", json=b)
+    assert first.status_code == 201 and second.status_code == 200
+    assert second.json()["duplicate"] is True and second.json()["trail_id"] == first.json()["trail_id"]
+    assert second.json()["origin"] == "buyer"
+    import mycelium_trails
+    c = mycelium_trails._connect(a.TRAILS_DB)
+    n = c.execute("SELECT COUNT(*) FROM trails WHERE action_ref=?", (b["action_ref"],)).fetchone()[0]
+    c.close()
+    assert n == 1
+
+
+def test_duplicate_nexus_receipt_does_not_add_karma_twice(tmp_path, monkeypatch):
+    a, cl = _setup(tmp_path, monkeypatch)
+    b = _body("client-agent-test", "nexus")
+    cl.post("/nexus/trail", json=b); cl.post("/nexus/trail", json=b)
+    assert _karma(a, "client-agent-test") == 1

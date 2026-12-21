@@ -3386,6 +3386,27 @@ async def nexus_trail(request: Request):
             status_code=422,
         )
 
+    # Idempotencia por (agent_id, action_ref): un reenvio del mismo receipt devuelve el trail ya registrado
+    # (200, "duplicate": true) en vez de crear una segunda fila, otro anclaje y otro karma. Se resuelve ANTES de
+    # consumir credito PAYG o cuota.
+    existing = mycelium_trails.get_trail_by_action_ref(TRAILS_DB, agent_id, action_ref)
+    if existing:
+        return JSONResponse({
+            "trail_id": existing["trail_id"],
+            "agent_id": existing["agent_id"],
+            "service": existing["service"],
+            "operation": existing["operation"],
+            "action_ref": existing["action_ref"],
+            "origin": existing.get("origin"),
+            "tx_hash": existing.get("tx_hash"),
+            "negotiation_ref": existing.get("negotiation_ref"),
+            "negotiation_ref_status": existing.get("negotiation_ref_status"),
+            "payment_hash": existing.get("delegation_ref"),
+            "trail_status": "committed",
+            "anchor": "confirmed" if existing.get("tx_hash") else ("pending" if _ARB_PAY_OK else "disabled"),
+            "duplicate": True,
+        }, status_code=200)
+
     # negotiation_ref_status (opcional): validar vocabulario y coherencia con
     # negotiation_ref -- "ok" exige el hash, cualquier otro estado lo excluye.
     if negotiation_ref_status is not None:
@@ -3497,6 +3518,7 @@ async def nexus_trail(request: Request):
         "service": service,
         "operation": action_type,
         "action_ref": action_ref,
+        "origin": origin_val,
         "negotiation_ref": negotiation_ref,
         "negotiation_ref_status": negotiation_ref_status,
         "payment_hash": payment_hash or None,
