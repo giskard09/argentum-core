@@ -10,10 +10,16 @@ Listing criteria — everything in this table is verifiable from the public reco
 2. Production trails submitted (self-certified activation)
 3. **Declared** means the provider states it in their own README — we list, they declare.
 
-| Provider | System | Conformance set | Production since | Status |
-|----------|--------|-----------------|------------------|--------|
-| TKCollective | Tanilo + AgentTrust | `agentoracle-v1` | 2026-06 | Declared Provider |
-| azender1 | SafeAgent | `safeagent` | 2026-06 | Verified Provider |
+| Provider | System | Conformance set | Production since | Last trail recorded | Status |
+|----------|--------|-----------------|------------------|---------------------|--------|
+| TKCollective | Tanilo + AgentTrust | `agentoracle-v1` | 2026-06 | 2026-06-30 (see note 2) | Declared Provider. Inactive: no trails since 2026-06-30 (checked 2026-12-21) |
+| azender1 | SafeAgent | `safeagent` | 2026-06 | 2026-06-30 (see note 1) | Verified Provider. Inactive: no production trails since 2026-06-30 (checked 2026-12-21) |
+
+Status checked on 2026-12-21 against the production trail database (read-only).
+Rows are kept as history and marked, as with the whawk46 entry below; "Production since" is the date of the first trail.
+
+1. SafeAgent: the last trail from the `safeagent-prod` account is dated 2026-06-30 (10:24 UTC). A scheduled conformance job (`agent_id` `conformance-check`, `service` `safeagent`) kept submitting until 2026-10-14 (20:17 UTC); it does not count as production, and its trails are not listed here as production.
+2. TKCollective: the trails recorded under `agentoracle-v1` and `agenttrust-v1` are dated 2026-06-28 to 2026-06-30. Their `agent_id` values are demo and conformance samples (`did:ao:composed-demo:...`, `did:ao:conformance-sample:...`, `did:agenttrust:conformance-v1`), plus one trail with `origin` `external` on 2026-06-28. No later trails are recorded.
 
 Declaration snippet (what "Declared" looks like — same badge Tanilo uses):
 

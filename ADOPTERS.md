@@ -28,7 +28,7 @@ below is tagged with what evidence it is:
 **Contact:** [azender1](https://github.com/azender1)
 **Use case:** `action_ref` derivation + x402 settlement on Base mainnet.
 **Evidence:** Joint spec [argentum-core#7](https://github.com/giskard09/argentum-core/issues/7), [ucsandman/DashClaw#105](https://github.com/ucsandman/DashClaw/issues/105). Reference deployment: $0.001 USDC on Base mainnet, block 45907183. Real trading use ($3,600 notional blocked), stack published in Microsoft AutoGen.
-**Status:** Verified Provider (production).
+**Status:** Verified Provider; production trails 2026-06. No production trails since 2026-06-30 (checked 2026-12-21; see [PROVIDERS.md](PROVIDERS.md)). The evidence above is historical and unchanged.
 **Kind:** N/A — production trail submission, not a conformance test. Strongest possible evidence class (real on-chain use), outside the (a)/(b)/(c) scale which is specifically about conformance-checker evidence.
 
 ---
