@@ -45,6 +45,18 @@ def test_root_depends_on_leaf_order():
     assert tree_a.root != tree_b.root
 
 
+def test_swapping_siblings_leaves_root_unchanged():
+    """Sorted-pair hashing: the root does not fix the order of the two
+    children of a node. Swapping the two leaves of a pair, or two whole
+    sibling pairs, gives the same root; moving a leaf into another pair does
+    not. Pins the behaviour the module docstring describes."""
+    a, b, c, d = _refs(4)
+    root = build_merkle_tree([a, b, c, d]).root
+    assert build_merkle_tree([b, a, c, d]).root == root
+    assert build_merkle_tree([c, d, a, b]).root == root
+    assert build_merkle_tree([a, c, b, d]).root != root
+
+
 # ── Negativo: leaf nunca estuvo en el árbol ──────────────────────────────
 
 def test_get_proof_raises_for_leaf_not_in_tree():

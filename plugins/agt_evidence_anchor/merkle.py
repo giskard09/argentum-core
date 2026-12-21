@@ -56,11 +56,11 @@ class MerkleTree:
     a leaf's position. `levels[0]` is the leaf-hash level (post 0x00-prefix
     hashing, not the raw action_ref bytes); `levels[-1]` is `[root]`.
 
-    The root depends on leaf *position*, not only the leaf set — building
-    from the same action_refs in a different order produces a different
-    root (standard for this pairwise construction). Sorted-pair hashing
-    only removes the need for a direction bit within one sibling pair; it
-    does not make the whole tree order-independent.
+    The root does not fix the order of the two children of a node:
+    swapping siblings leaves it unchanged, because sibling pairs are hashed
+    in sorted order. Moving a leaf into a different pair does change it, so
+    the root is not independent of order either. It does not commit to the
+    full leaf order.
     """
 
     action_refs: list[str]
