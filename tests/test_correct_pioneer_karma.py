@@ -38,6 +38,12 @@ def _origins(t, agent=None):
     r = c.execute(q, (agent,) if agent else ()).fetchall(); c.close(); return r
 
 
+def _apply_args(a, t, bdir, *extra, commit="c0ffee"):
+    relabels, rows = cpk.plan(a, t)
+    return ["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(bdir), "--commit", commit,
+            "--expect", cpk.plan_sha256(relabels, rows), "--confirm-server-stopped", *extra]
+
+
 def _case(tmp_path):
     return _dbs(tmp_path, [(P, 500, 480), (G, 37, 1), ("conformance-check", 417, 417)],
                 [(P, "pioneer", 60, True), (P, "pioneer", 5, False), (P, "nexus", 10, True), (P, "nexus", 1, False), (P, "internal", 7, True),
@@ -56,7 +62,7 @@ def test_dry_run_prints_and_writes_nothing(tmp_path, capsys):
 
 def test_third_parties_and_internal_trails_are_never_touched(tmp_path):
     a, t = _case(tmp_path)
-    cpk.main(["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(tmp_path / "bk")])
+    cpk.main(_apply_args(a, t, tmp_path / "bk"))
     assert ("conformance-check", "nexus", 40) in _origins(t) and ("safeagent-prod", "nexus", 3) in _origins(t)
     assert (P, "internal", 7) in _origins(t)
     assert _w(a, "conformance-check") == (417, 417)
@@ -65,7 +71,7 @@ def test_third_parties_and_internal_trails_are_never_touched(tmp_path):
 def test_apply_relabels_corrects_karma_and_audits_the_previous_origin(tmp_path, capsys):
     a, t = _case(tmp_path)
     bdir = tmp_path / "bk"
-    assert cpk.main(["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(bdir), "--commit", "abc123"]) == 0
+    assert cpk.main(_apply_args(a, t, bdir, commit="abc123")) == 0
     assert _origins(t, P) == [(P, "internal", 7), (P, "pioneer", 76)] and _origins(t, G) == [(G, "internal", 1)]
     assert _w(a, P) == (430, 410) and _w(a, G) == (36, 0)
     assert len(list(bdir.iterdir())) == 2
@@ -80,8 +86,8 @@ def test_apply_relabels_corrects_karma_and_audits_the_previous_origin(tmp_path, 
 
 def test_second_apply_does_nothing(tmp_path, capsys):
     a, t = _case(tmp_path)
-    args = ["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(tmp_path / "bk")]
-    cpk.main(args); capsys.readouterr()
+    cpk.main(_apply_args(a, t, tmp_path / "bk")); capsys.readouterr()
+    args = _apply_args(a, t, tmp_path / "bk")
     before = (_w(a, P), _origins(t))
     assert cpk.main(args) == 0 and "nothing to do" in capsys.readouterr().out
     assert (_w(a, P), _origins(t)) == before and len(list((tmp_path / "bk").iterdir())) == 2
@@ -89,16 +95,51 @@ def test_second_apply_does_nothing(tmp_path, capsys):
 
 def test_dry_run_after_apply_counts_the_relabelled_trails_once(tmp_path, capsys):
     a, t = _case(tmp_path)
-    cpk.main(["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(tmp_path / "bk")]); capsys.readouterr()
+    cpk.main(_apply_args(a, t, tmp_path / "bk")); capsys.readouterr()
     cpk.main(["--argentum-db", a, "--trails-db", t])
     assert "already corrected" in capsys.readouterr().out
 
 
-def test_karma_never_goes_below_zero_and_is_flagged(tmp_path):
+def test_subtracts_min_of_own_anchored_trails_and_verified_actions(tmp_path):
     a, t = _dbs(tmp_path, [(P, 10, 5)], [(P, "pioneer", 60, True), (P, "nexus", 20, True)])
-    cpk.main(["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(tmp_path / "bk")])
-    assert _w(a, P) == (0, 0)
+    cpk.main(_apply_args(a, t, tmp_path / "bk"))
+    assert _w(a, P) == (5, 0)                                  # n = min(80, 5): karma never earned per trail is not removed
+
+
+def test_clamp_is_refused_without_accept_clamp_and_recorded_with_it(tmp_path, capsys):
+    a, t = _dbs(tmp_path, [(P, 3, 5)], [(P, "pioneer", 60, True)])            # karma 3 < verified 5: still below 0
+    assert cpk.main(_apply_args(a, t, tmp_path / "bk")) == 3 and "accept-clamp" in capsys.readouterr().out
+    assert _w(a, P) == (3, 5)
+    assert cpk.main(_apply_args(a, t, tmp_path / "bk", "--accept-clamp")) == 0 and _w(a, P) == (0, 0)
     c = sqlite3.connect(a); assert c.execute("SELECT clamped FROM karma_corrections").fetchone()[0] == 1; c.close()
+
+
+def test_apply_needs_the_reviewed_plan_hash_and_the_stopped_server_flag(tmp_path, capsys):
+    a, t = _case(tmp_path)
+    base = ["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(tmp_path / "bk")]
+    assert cpk.main(base) == 3
+    assert cpk.main(base + ["--expect", "0" * 64, "--confirm-server-stopped"]) == 3
+    good = _apply_args(a, t, tmp_path / "bk"); good.remove("--confirm-server-stopped")
+    assert cpk.main(good) == 3 and "stopped" in capsys.readouterr().out
+    assert _w(a, P) == (500, 480)
+
+
+def test_apply_refuses_while_another_process_holds_a_write_lock(tmp_path):
+    a, t = _case(tmp_path)
+    args = _apply_args(a, t, tmp_path / "bk")
+    c = sqlite3.connect(a); c.execute("BEGIN IMMEDIATE")
+    try:
+        with pytest.raises(SystemExit): cpk.main(args)
+    finally:
+        c.rollback(); c.close()
+    assert _w(a, P) == (500, 480)
+
+
+def test_dry_run_after_apply_shows_only_what_the_audit_says(tmp_path, capsys):
+    a, t = _case(tmp_path)
+    cpk.main(_apply_args(a, t, tmp_path / "bk")); capsys.readouterr()
+    cpk.main(["--argentum-db", a, "--trails-db", t]); out = capsys.readouterr().out
+    assert "already corrected (audit: 500 -> 430" in out and "WOULD GO BELOW" not in out and "CLAMPED" not in out
 
 
 def test_apply_without_backup_dir_is_refused_and_writes_nothing(tmp_path):
@@ -138,7 +179,7 @@ def test_backup_that_does_not_verify_stops_before_writing(tmp_path, monkeypatch)
     a, t = _case(tmp_path)
     monkeypatch.setattr(cpk, "_sha256", lambda p: __import__("random").random().hex())
     with pytest.raises(SystemExit):
-        cpk.main(["--argentum-db", a, "--trails-db", t, "--apply", "--backup-dir", str(tmp_path / "bk")])
+        cpk.main(_apply_args(a, t, tmp_path / "bk"))
     assert _w(a, P) == (500, 480) and ("pioneer-agent-001", "nexus", 11) in _origins(t)
 
 
