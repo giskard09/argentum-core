@@ -27,7 +27,7 @@ def _anchor_response(trail_id, tx_hash, anchored_at="2026-05-14T10:00:00.000Z"):
 
 def _verify_response(evidence_hash, tx_hash, verified=True, agent_id="test-agent", action_ref="abc123"):
     # real shape of GET /trails/verify: {"verified": bool, "trail": {...}}; the evidence hash lives in delegation_ref
-    trail = {"trail_id": "t1", "agent_id": agent_id, "action_ref": action_ref, "tx_hash": tx_hash}
+    trail = {"trail_id": _fake_trail_id(), "agent_id": agent_id, "action_ref": action_ref, "tx_hash": tx_hash}
     if evidence_hash is not None:
         trail["delegation_ref"] = evidence_hash
     return {"verified": verified, "trail": trail}
@@ -195,8 +195,8 @@ class TestVerifyIsStrict:
     def _verify(self, body, status=200):
         from mycelium_evidence_anchor import AnchorReceipt
         a = MyceliumAnchor(agent_id="test-agent", base_url="https://test.example")
-        rc = AnchorReceipt(backend="mycelium-trails", anchor_id="t1", anchored_at="x", evidence_hash=self.EH,
-                           metadata={"tx_hash": "0x1", "action_ref": "abc123", "agent_id": "test-agent"})
+        rc = AnchorReceipt(backend="mycelium-trails", anchor_id=_fake_trail_id(), anchored_at="x", evidence_hash=self.EH,
+                           metadata={"tx_hash": "0xFORGED", "action_ref": "abc123", "agent_id": "test-agent"})
         with patch("mycelium_evidence_anchor.requests.get", return_value=MagicMock(status_code=status, json=lambda: body)):
             return a.verify(self.EH, rc)
 
@@ -232,8 +232,25 @@ class TestVerifyIsStrict:
     def test_fallback_by_trail_id_requires_the_same_trail_id(self):
         from mycelium_evidence_anchor import AnchorReceipt
         a = MyceliumAnchor(agent_id="test-agent", base_url="https://test.example")
-        rc = AnchorReceipt(backend="mycelium-trails", anchor_id="t1", anchored_at="x", evidence_hash=self.EH, metadata={"agent_id": "test-agent"})
-        for tid, expect in (("another", AnchorVerifyStatus.NOT_FOUND), ("t1", AnchorVerifyStatus.VERIFIED)):
-            body = {"trail_id": tid, "delegation_ref": self.EH, "tx_hash": "0x1"}
+        rc = AnchorReceipt(backend="mycelium-trails", anchor_id=_fake_trail_id(), anchored_at="x", evidence_hash=self.EH, metadata={"agent_id": "test-agent"})
+        for tid, ag, expect in (("another", "test-agent", AnchorVerifyStatus.NOT_FOUND), (_fake_trail_id(), "other", AnchorVerifyStatus.NOT_FOUND),
+                                (_fake_trail_id(), "test-agent", AnchorVerifyStatus.VERIFIED)):
+            body = {"trail_id": tid, "agent_id": ag, "delegation_ref": self.EH, "tx_hash": "0x1"}
             with patch("mycelium_evidence_anchor.requests.get", return_value=MagicMock(status_code=200, json=lambda b=body: b)):
                 assert a.verify(self.EH, rc).status == expect
+
+    def test_the_receipt_must_belong_to_the_trail_and_to_this_evidence_hash(self):
+        body = _verify_response(self.EH, "0x1"); body["trail"]["trail_id"] = "some-other-trail"
+        assert self._verify(body).status == AnchorVerifyStatus.NOT_FOUND
+        from mycelium_evidence_anchor import AnchorReceipt
+        a = MyceliumAnchor(agent_id="test-agent", base_url="https://test.example")
+        rc = AnchorReceipt(backend="mycelium-trails", anchor_id=_fake_trail_id(), anchored_at="x", evidence_hash="0" * 64,
+                           metadata={"action_ref": "abc123", "agent_id": "test-agent"})
+        with patch("mycelium_evidence_anchor.requests.get", return_value=MagicMock(status_code=200, json=lambda: _verify_response(self.EH, "0x1"))):
+            assert a.verify(self.EH, rc).status == AnchorVerifyStatus.HASH_MISMATCH
+
+    def test_the_inclusion_proof_never_comes_from_the_receipt(self):
+        r = self._verify(_verify_response(self.EH, ""))                  # backend has no tx_hash; receipt carries a forged one
+        assert r.status == AnchorVerifyStatus.VERIFIED and r.inclusion_proof is None
+        body = _verify_response(self.EH, "0x1"); body["trail"]["anchor_status"] = "failed"
+        assert self._verify(body).inclusion_proof is None

@@ -161,7 +161,7 @@ class MyceliumAnchor(EvidenceAnchor):
                 raise RuntimeError(f"MyceliumAnchor.anchor failed: the server answered with another {key}")
 
         trail_id = data.get("trail_id", "")
-        tx_hash = data.get("tx_hash") or data.get("payment_hash", "")
+        tx_hash = data.get("tx_hash") or ""      # never the payment_hash: that is the evidence hash, not a transaction
         anchored_at = data.get("anchored_at") or data.get("timestamp", "")
 
         return AnchorReceipt(
@@ -220,12 +220,17 @@ class MyceliumAnchor(EvidenceAnchor):
             return AnchorVerifyResult(status=AnchorVerifyStatus.BACKEND_UNAVAILABLE, evidence_hash=evidence_hash,
                                       error_detail="unexpected response shape")
         trail = data["trail"] if isinstance(data.get("trail"), dict) else data
+        if receipt.evidence_hash != evidence_hash:
+            return AnchorVerifyResult(status=AnchorVerifyStatus.HASH_MISMATCH, evidence_hash=evidence_hash,
+                                      error_detail="the receipt was issued for a different evidence hash")
         if action_ref:
             ok = data.get("verified") is True and isinstance(data.get("trail"), dict)
             same = trail.get("action_ref") == action_ref and trail.get("agent_id") == agent_id
+            if receipt.anchor_id:                  # the receipt names the trail it was issued for
+                same = same and trail.get("trail_id") == receipt.anchor_id
         else:
             ok = bool(trail.get("trail_id"))
-            same = trail.get("trail_id") == receipt.anchor_id
+            same = trail.get("trail_id") == receipt.anchor_id and trail.get("agent_id") == agent_id
         if not ok or not same:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.NOT_FOUND,
@@ -247,7 +252,9 @@ class MyceliumAnchor(EvidenceAnchor):
                 error_detail=f"stored: {stored_hash}",
             )
 
-        tx_hash = trail.get("tx_hash") or receipt.metadata.get("tx_hash", "")
+        # the inclusion proof comes ONLY from the backend's own record (never from the receipt we were handed), and not
+        # for an anchoring that failed
+        tx_hash = trail.get("tx_hash") if trail.get("anchor_status") != "failed" else ""
         proof = InclusionProof(
             tx_hash=tx_hash,
             explorer_url=f"https://basescan.org/tx/{tx_hash}" if tx_hash else None,

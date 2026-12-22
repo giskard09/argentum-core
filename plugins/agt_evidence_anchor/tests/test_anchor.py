@@ -204,10 +204,13 @@ class TestVerifyIsStrict:
         receipt = AnchorReceipt(backend="mycelium-trails", anchor_id=TRAIL_ID, anchored_at="x", evidence_hash=EVIDENCE_HASH,
                                 metadata={"agent_id": "test-agent"})
         resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock()
-        resp.json.return_value = {"trail_id": "another", "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
+        resp.json.return_value = {"trail_id": "another", "agent_id": "test-agent", "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
         with patch("requests.get", return_value=resp):
             assert MyceliumAnchor().verify(EVIDENCE_HASH, receipt).status == AnchorVerifyStatus.NOT_FOUND
-        resp.json.return_value = {"trail_id": TRAIL_ID, "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
+        resp.json.return_value = {"trail_id": TRAIL_ID, "agent_id": "other", "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
+        with patch("requests.get", return_value=resp):
+            assert MyceliumAnchor().verify(EVIDENCE_HASH, receipt).status == AnchorVerifyStatus.NOT_FOUND
+        resp.json.return_value = {"trail_id": TRAIL_ID, "agent_id": "test-agent", "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
         with patch("requests.get", return_value=resp):
             assert MyceliumAnchor().verify(EVIDENCE_HASH, receipt).status == AnchorVerifyStatus.VERIFIED
 
@@ -222,3 +225,18 @@ class TestVerifyIsStrict:
         with patch("requests.post", return_value=resp):
             with pytest.raises(RuntimeError, match="another action_ref"):
                 MyceliumAnchor().anchor(EVIDENCE_HASH, {})
+
+    def test_the_receipt_must_belong_to_the_trail_and_to_this_evidence_hash(self):
+        assert self._run(self._trail(trail_id="some-other-trail")).status == AnchorVerifyStatus.NOT_FOUND
+        resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock()
+        resp.json.return_value = {"verified": True, "trail": self._trail()}
+        other = AnchorReceipt(backend="mycelium-trails", anchor_id=TRAIL_ID, anchored_at="x", evidence_hash="sha256:other",
+                              metadata={"action_ref": ACTION_REF, "agent_id": "test-agent"})
+        with patch("requests.get", return_value=resp):
+            assert MyceliumAnchor().verify(EVIDENCE_HASH, other).status == AnchorVerifyStatus.HASH_MISMATCH
+
+    def test_the_inclusion_proof_never_comes_from_the_receipt(self):
+        t = self._trail(); del t["tx_hash"]                      # the receipt carries TX_HASH; the backend record does not
+        r = self._run(t)
+        assert r.status == AnchorVerifyStatus.VERIFIED and r.inclusion_proof is None
+        assert self._run(self._trail(anchor_status="failed")).inclusion_proof is None
