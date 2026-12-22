@@ -104,6 +104,7 @@ class TestVerify:
                 "action_ref": ACTION_REF,
                 "delegation_ref": stored_hash,
                 "tx_hash": tx_hash,
+                "anchor_status": "anchored",
             },
         }
         resp.raise_for_status = MagicMock()
@@ -239,4 +240,7 @@ class TestVerifyIsStrict:
         t = self._trail(); del t["tx_hash"]                      # the receipt carries TX_HASH; the backend record does not
         r = self._run(t)
         assert r.status == AnchorVerifyStatus.VERIFIED and r.inclusion_proof is None
-        assert self._run(self._trail(anchor_status="failed")).inclusion_proof is None
+        for status in ("failed", "submitted", "weird"):
+            assert self._run(self._trail(anchor_status=status)).inclusion_proof is None, status
+        assert self._run(self._trail()).inclusion_proof is None                  # missing status
+        assert self._run(self._trail(anchor_status="anchored")).inclusion_proof is not None

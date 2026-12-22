@@ -252,9 +252,10 @@ class MyceliumAnchor(EvidenceAnchor):
                 error_detail=f"stored: {stored_hash}",
             )
 
-        # the inclusion proof comes ONLY from the backend's own record (never from the receipt we were handed), and not
-        # for an anchoring that failed
-        tx_hash = trail.get("tx_hash") if trail.get("anchor_status") != "failed" else ""
+        # the inclusion proof comes ONLY from the backend's own record (never from the receipt we were handed) and only
+        # for a CONFIRMED anchoring (allowlist: 'submitted', 'failed', unknown or missing statuses give no proof; older
+        # rows with a tx_hash but no anchor_status therefore verify without a proof rather than with an unconfirmed one)
+        tx_hash = trail.get("tx_hash") if trail.get("anchor_status") == "anchored" else ""
         proof = InclusionProof(
             tx_hash=tx_hash,
             explorer_url=f"https://basescan.org/tx/{tx_hash}" if tx_hash else None,

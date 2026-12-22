@@ -27,7 +27,7 @@ def _anchor_response(trail_id, tx_hash, anchored_at="2026-05-14T10:00:00.000Z"):
 
 def _verify_response(evidence_hash, tx_hash, verified=True, agent_id="test-agent", action_ref="abc123"):
     # real shape of GET /trails/verify: {"verified": bool, "trail": {...}}; the evidence hash lives in delegation_ref
-    trail = {"trail_id": _fake_trail_id(), "agent_id": agent_id, "action_ref": action_ref, "tx_hash": tx_hash}
+    trail = {"trail_id": _fake_trail_id(), "agent_id": agent_id, "action_ref": action_ref, "tx_hash": tx_hash, "anchor_status": "anchored"}
     if evidence_hash is not None:
         trail["delegation_ref"] = evidence_hash
     return {"verified": verified, "trail": trail}
@@ -252,5 +252,10 @@ class TestVerifyIsStrict:
     def test_the_inclusion_proof_never_comes_from_the_receipt(self):
         r = self._verify(_verify_response(self.EH, ""))                  # backend has no tx_hash; receipt carries a forged one
         assert r.status == AnchorVerifyStatus.VERIFIED and r.inclusion_proof is None
-        body = _verify_response(self.EH, "0x1"); body["trail"]["anchor_status"] = "failed"
-        assert self._verify(body).inclusion_proof is None
+        for status in ("failed", "submitted", "weird", None):                # only a confirmed anchoring yields a proof
+            body = _verify_response(self.EH, "0x1")
+            if status: body["trail"]["anchor_status"] = status
+            else: del body["trail"]["anchor_status"]
+            assert self._verify(body).inclusion_proof is None, status
+        body = _verify_response(self.EH, "0x1"); body["trail"]["anchor_status"] = "anchored"
+        assert self._verify(body).inclusion_proof is not None
