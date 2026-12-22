@@ -100,6 +100,8 @@ class TestVerify:
             "verified": verified,
             "trail": {
                 "trail_id": TRAIL_ID,
+                "agent_id": "test-agent",
+                "action_ref": ACTION_REF,
                 "delegation_ref": stored_hash,
                 "tx_hash": tx_hash,
             },
@@ -167,3 +169,56 @@ class TestVerify:
         assert result.inclusion_proof is not None
         explorer_url = result.inclusion_proof.proof_data.get("explorer_url", "")
         assert "arbiscan.io" in explorer_url
+
+
+class TestVerifyIsStrict:
+    """verify() is VERIFIED only if the answer is about the record asked for AND carries the expected hash."""
+
+    def _run(self, trail, verified=True):
+        resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock()
+        resp.json.return_value = {"verified": verified, "trail": trail}
+        with patch("requests.get", return_value=resp):
+            return MyceliumAnchor().verify(EVIDENCE_HASH, _make_receipt())
+
+    def _trail(self, **over):
+        t = {"trail_id": TRAIL_ID, "agent_id": "test-agent", "action_ref": ACTION_REF,
+             "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
+        t.update(over); return t
+
+    def test_honest_is_verified(self):
+        assert self._run(self._trail()).status == AnchorVerifyStatus.VERIFIED
+
+    def test_no_stored_hash_is_not_verified(self):
+        t = self._trail(); del t["delegation_ref"]
+        r = self._run(t)
+        assert r.status == AnchorVerifyStatus.HASH_MISMATCH and "no stored" in r.error_detail
+
+    def test_another_action_ref_or_agent_is_not_verified(self):
+        assert self._run(self._trail(action_ref="f" * 64)).status == AnchorVerifyStatus.NOT_FOUND
+        assert self._run(self._trail(agent_id="other")).status == AnchorVerifyStatus.NOT_FOUND
+
+    def test_verified_false_with_a_trail_is_not_verified(self):
+        assert self._run(self._trail(), verified=False).status == AnchorVerifyStatus.NOT_FOUND
+
+    def test_fallback_by_trail_id_requires_the_same_trail_id(self):
+        receipt = AnchorReceipt(backend="mycelium-trails", anchor_id=TRAIL_ID, anchored_at="x", evidence_hash=EVIDENCE_HASH,
+                                metadata={"agent_id": "test-agent"})
+        resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock()
+        resp.json.return_value = {"trail_id": "another", "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
+        with patch("requests.get", return_value=resp):
+            assert MyceliumAnchor().verify(EVIDENCE_HASH, receipt).status == AnchorVerifyStatus.NOT_FOUND
+        resp.json.return_value = {"trail_id": TRAIL_ID, "delegation_ref": EVIDENCE_HASH, "tx_hash": TX_HASH}
+        with patch("requests.get", return_value=resp):
+            assert MyceliumAnchor().verify(EVIDENCE_HASH, receipt).status == AnchorVerifyStatus.VERIFIED
+
+    def test_a_non_object_answer_is_not_verified(self):
+        resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock(); resp.json.return_value = ["x"]
+        with patch("requests.get", return_value=resp):
+            assert MyceliumAnchor().verify(EVIDENCE_HASH, _make_receipt()).status == AnchorVerifyStatus.BACKEND_UNAVAILABLE
+
+    def test_anchor_refuses_an_answer_about_another_record(self):
+        resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock()
+        resp.json.return_value = {"trail_id": "old", "action_ref": "f" * 64}
+        with patch("requests.post", return_value=resp):
+            with pytest.raises(RuntimeError, match="another action_ref"):
+                MyceliumAnchor().anchor(EVIDENCE_HASH, {})

@@ -120,6 +120,10 @@ class MyceliumAnchor(EvidenceAnchor):
         except requests.RequestException as exc:
             raise RuntimeError(f"MyceliumAnchor.anchor failed: {exc}") from exc
 
+        for key, sent in (("action_ref", action_ref), ("agent_id", agent_id)):
+            if key in data and data[key] != sent:      # an answer about another record is not our receipt
+                raise RuntimeError(f"MyceliumAnchor.anchor failed: the server answered with another {key}")
+
         trail_id = data.get("trail_id", "")
         tx_hash = data.get("tx_hash") or data.get("payment_hash", "")
         anchored_at = data.get("anchored_at") or ts_str
@@ -188,16 +192,34 @@ class MyceliumAnchor(EvidenceAnchor):
         # returned None, making HASH_MISMATCH unreachable dead code. Fix reads the
         # actual field (delegation_ref is where an external payment_hash/evidence_hash
         # lands, per mycelium_trails.get_trail_by_payment_hash).
+        # The response must be ABOUT the record we asked for, and must carry the evidence hash we expect.
+        # Anything else is not VERIFIED: a 200 is not proof (a trail of another agent/action_ref, verified=false
+        # with a trail attached, or a trail with no stored hash all used to pass).
+        if not isinstance(data, dict):
+            return AnchorVerifyResult(status=AnchorVerifyStatus.BACKEND_UNAVAILABLE, evidence_hash=evidence_hash,
+                                      error_detail="unexpected response shape")
         trail = data["trail"] if isinstance(data.get("trail"), dict) else data
-
-        if not data.get("verified", False) and not trail.get("trail_id"):
+        if action_ref:
+            ok = data.get("verified") is True and isinstance(data.get("trail"), dict)
+            same = trail.get("action_ref") == action_ref and trail.get("agent_id") == agent_id
+        else:
+            ok = bool(trail.get("trail_id"))
+            same = trail.get("trail_id") == receipt.anchor_id
+        if not ok or not same:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.NOT_FOUND,
                 evidence_hash=evidence_hash,
+                error_detail="no verified record for this agent_id/action_ref (or trail_id)" if not ok else "the response is about a different record",
             )
 
         stored_hash = trail.get("delegation_ref") or trail.get("payment_hash")
-        if stored_hash and stored_hash != evidence_hash:
+        if not stored_hash:
+            return AnchorVerifyResult(
+                status=AnchorVerifyStatus.HASH_MISMATCH,
+                evidence_hash=evidence_hash,
+                error_detail="the record has no stored evidence hash",
+            )
+        if stored_hash != evidence_hash:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.HASH_MISMATCH,
                 evidence_hash=evidence_hash,

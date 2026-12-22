@@ -156,6 +156,10 @@ class MyceliumAnchor(EvidenceAnchor):
         except requests.RequestException as exc:
             raise RuntimeError(f"MyceliumAnchor.anchor failed: {exc}") from exc
 
+        for key, sent in (("action_ref", action_ref), ("agent_id", agent_id)):
+            if key in data and data[key] != sent:      # an answer about another record is not our receipt
+                raise RuntimeError(f"MyceliumAnchor.anchor failed: the server answered with another {key}")
+
         trail_id = data.get("trail_id", "")
         tx_hash = data.get("tx_hash") or data.get("payment_hash", "")
         anchored_at = data.get("anchored_at") or data.get("timestamp", "")
@@ -198,6 +202,8 @@ class MyceliumAnchor(EvidenceAnchor):
                     f"{self.base_url}/trails/{receipt.anchor_id}",
                     timeout=self.timeout,
                 )
+            if resp.status_code == 404:
+                return AnchorVerifyResult(status=AnchorVerifyStatus.NOT_FOUND, evidence_hash=evidence_hash)
             resp.raise_for_status()
             data = resp.json()
         except requests.RequestException as exc:
@@ -207,25 +213,41 @@ class MyceliumAnchor(EvidenceAnchor):
                 error_detail=str(exc),
             )
 
-        if not data.get("verified", False) and "trail_id" not in data:
+        # The response must be ABOUT the record we asked for, and must carry the evidence hash we expect.
+        # Anything else is not VERIFIED: a 200 is not proof (a trail of another agent/action_ref, verified=false
+        # with a trail attached, or a trail with no stored hash all used to pass).
+        if not isinstance(data, dict):
+            return AnchorVerifyResult(status=AnchorVerifyStatus.BACKEND_UNAVAILABLE, evidence_hash=evidence_hash,
+                                      error_detail="unexpected response shape")
+        trail = data["trail"] if isinstance(data.get("trail"), dict) else data
+        if action_ref:
+            ok = data.get("verified") is True and isinstance(data.get("trail"), dict)
+            same = trail.get("action_ref") == action_ref and trail.get("agent_id") == agent_id
+        else:
+            ok = bool(trail.get("trail_id"))
+            same = trail.get("trail_id") == receipt.anchor_id
+        if not ok or not same:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.NOT_FOUND,
                 evidence_hash=evidence_hash,
+                error_detail="no verified record for this agent_id/action_ref (or trail_id)" if not ok else "the response is about a different record",
             )
 
-        # Confirm the evidence_hash stored in claims matches
-        stored_hash = (
-            data.get("claims", {}).get("evidence_hash")
-            or data.get("payment_hash")
-        )
-        if stored_hash and stored_hash != evidence_hash:
+        stored_hash = trail.get("delegation_ref") or trail.get("payment_hash")
+        if not stored_hash:
+            return AnchorVerifyResult(
+                status=AnchorVerifyStatus.HASH_MISMATCH,
+                evidence_hash=evidence_hash,
+                error_detail="the record has no stored evidence hash",
+            )
+        if stored_hash != evidence_hash:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.HASH_MISMATCH,
                 evidence_hash=evidence_hash,
                 error_detail=f"stored: {stored_hash}",
             )
 
-        tx_hash = data.get("tx_hash") or receipt.metadata.get("tx_hash", "")
+        tx_hash = trail.get("tx_hash") or receipt.metadata.get("tx_hash", "")
         proof = InclusionProof(
             tx_hash=tx_hash,
             explorer_url=f"https://basescan.org/tx/{tx_hash}" if tx_hash else None,

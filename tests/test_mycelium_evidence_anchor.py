@@ -25,12 +25,12 @@ def _anchor_response(trail_id, tx_hash, anchored_at="2026-05-14T10:00:00.000Z"):
     return {"trail_id": trail_id, "tx_hash": tx_hash, "anchored_at": anchored_at}
 
 
-def _verify_response(evidence_hash, tx_hash, verified=True):
-    return {
-        "verified": verified,
-        "tx_hash": tx_hash,
-        "claims": {"evidence_hash": evidence_hash},
-    }
+def _verify_response(evidence_hash, tx_hash, verified=True, agent_id="test-agent", action_ref="abc123"):
+    # real shape of GET /trails/verify: {"verified": bool, "trail": {...}}; the evidence hash lives in delegation_ref
+    trail = {"trail_id": "t1", "agent_id": agent_id, "action_ref": action_ref, "tx_hash": tx_hash}
+    if evidence_hash is not None:
+        trail["delegation_ref"] = evidence_hash
+    return {"verified": verified, "trail": trail}
 
 
 # ---------------------------------------------------------------------------
@@ -186,3 +186,54 @@ class TestMyceliumAnchorVerify:
         result = anchor.verify("hash", self._receipt("hash"))
         assert result.status == AnchorVerifyStatus.BACKEND_UNAVAILABLE
         assert "connection refused" in result.error_detail
+
+
+class TestVerifyIsStrict:
+    """verify() is VERIFIED only if the answer is about the record asked for AND carries the expected hash."""
+    EH = hashlib.sha256(b"payload").hexdigest()
+
+    def _verify(self, body, status=200):
+        from mycelium_evidence_anchor import AnchorReceipt
+        a = MyceliumAnchor(agent_id="test-agent", base_url="https://test.example")
+        rc = AnchorReceipt(backend="mycelium-trails", anchor_id="t1", anchored_at="x", evidence_hash=self.EH,
+                           metadata={"tx_hash": "0x1", "action_ref": "abc123", "agent_id": "test-agent"})
+        with patch("mycelium_evidence_anchor.requests.get", return_value=MagicMock(status_code=status, json=lambda: body)):
+            return a.verify(self.EH, rc)
+
+    def test_honest_real_shape_is_verified(self):
+        assert self._verify(_verify_response(self.EH, "0x1")).status == AnchorVerifyStatus.VERIFIED
+
+    def test_a_different_stored_hash_is_a_mismatch(self):
+        assert self._verify(_verify_response("f" * 64, "0x1")).status == AnchorVerifyStatus.HASH_MISMATCH
+
+    def test_no_stored_hash_is_not_verified(self):
+        r = self._verify(_verify_response(None, "0x1"))
+        assert r.status == AnchorVerifyStatus.HASH_MISMATCH and "no stored" in r.error_detail
+
+    def test_a_record_with_another_action_ref_or_agent_is_not_verified(self):
+        assert self._verify(_verify_response(self.EH, "0x1", action_ref="f" * 64)).status == AnchorVerifyStatus.NOT_FOUND
+        assert self._verify(_verify_response(self.EH, "0x1", agent_id="other")).status == AnchorVerifyStatus.NOT_FOUND
+
+    def test_verified_false_with_a_trail_attached_is_not_verified(self):
+        assert self._verify(_verify_response(self.EH, "0x1", verified=False)).status == AnchorVerifyStatus.NOT_FOUND
+
+    def test_a_404_is_not_found_not_backend_unavailable(self):
+        assert self._verify({"verified": False}, status=404).status == AnchorVerifyStatus.NOT_FOUND
+
+    def test_a_non_object_answer_is_not_verified(self):
+        assert self._verify(["x"]).status == AnchorVerifyStatus.BACKEND_UNAVAILABLE
+
+    @patch("mycelium_evidence_anchor.requests.post")
+    def test_anchor_refuses_an_answer_about_another_record(self, mock_post):
+        mock_post.return_value = MagicMock(status_code=200, json=lambda: {"trail_id": "old", "action_ref": "f" * 64})
+        with pytest.raises(RuntimeError, match="another action_ref"):
+            MyceliumAnchor(agent_id="test-agent", base_url="https://test.example").anchor(self.EH, {})
+
+    def test_fallback_by_trail_id_requires_the_same_trail_id(self):
+        from mycelium_evidence_anchor import AnchorReceipt
+        a = MyceliumAnchor(agent_id="test-agent", base_url="https://test.example")
+        rc = AnchorReceipt(backend="mycelium-trails", anchor_id="t1", anchored_at="x", evidence_hash=self.EH, metadata={"agent_id": "test-agent"})
+        for tid, expect in (("another", AnchorVerifyStatus.NOT_FOUND), ("t1", AnchorVerifyStatus.VERIFIED)):
+            body = {"trail_id": tid, "delegation_ref": self.EH, "tx_hash": "0x1"}
+            with patch("mycelium_evidence_anchor.requests.get", return_value=MagicMock(status_code=200, json=lambda b=body: b)):
+                assert a.verify(self.EH, rc).status == expect
