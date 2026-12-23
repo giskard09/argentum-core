@@ -389,6 +389,23 @@ def test_the_daily_limit_is_shared_by_http_and_mcp(env):
     assert env.attestations(aid) == []
 
 
+@pytest.mark.parametrize("status", ["verified", "disputed", "slashed"])
+def test_only_pending_actions_take_attestations(env, status):
+    env.marks["friend"] = 1
+    aid = env.action(status=status)
+    env.sql("INSERT INTO attestations (id, action_id, attester_id, attester_name, created_at, weight) "
+            "VALUES ('old', ?, 'earlier', 'x', '2026-01-01', 2.0)", aid)
+    body = {"attester_id": "friend", "attester_name": "x"}
+    assert env.post(f"/action/{aid}/attest", body).status_code == 400
+    assert env.signed(f"/action/{aid}/attest", GENESIS, {**body, "attester_id": GENESIS}).status_code == 400
+    env.tool("attest_action", action_id=aid, **body)
+    conn = env.a.get_db()
+    with pytest.raises(env.a.HTTPException):   # the check inside the write transaction, on its own
+        env.a._record_attestation(conn, aid, "friend", "x", None, 1.0, True)
+    conn.close()
+    assert env.status(aid) == status and env.karma("worker") == 0 and len(env.attestations(aid)) == 1
+
+
 @pytest.mark.parametrize("over", ["http", "mcp"])
 def test_simultaneous_attestations_count_once(env, monkeypatch, over):
     """All the requests pass the first checks before any of them writes."""

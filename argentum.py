@@ -1089,8 +1089,8 @@ def _record_attestation(conn, action_id: str, attester_id: str, attester_name: s
         action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
         if not action:
             raise HTTPException(404, "Action not found")
-        if action["status"] == "verified":
-            raise HTTPException(400, "Action already verified")
+        if action["status"] != "pending":   # verified, disputed and slashed actions take no more attestations
+            raise HTTPException(400, f"Action already {action['status']}")
         if action["entity_id"] == attester_id:
             raise HTTPException(400, "Cannot attest your own action")
         if conn.execute("SELECT id FROM attestations WHERE action_id = ? AND attester_id = ?",
@@ -1184,8 +1184,8 @@ async def attest_action(request: Request, action_id: str, req: AttestRequest, _b
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         raise HTTPException(404, "Action not found")
-    if action["status"] == "verified":
-        raise HTTPException(400, "Action already verified")
+    if action["status"] != "pending":
+        raise HTTPException(400, f"Action already {action['status']}")
     if action["entity_id"] == req.attester_id:
         raise HTTPException(400, "Cannot attest your own action")
 
@@ -3055,9 +3055,9 @@ async def attest_action(action_id: str, attester_id: str, attester_name: str, no
     if not action:
         conn.close()
         return "Action not found."
-    if action["status"] == "verified":
+    if action["status"] != "pending":
         conn.close()
-        return "Action already verified."
+        return f"Action already {action['status']}."
     if action["entity_id"] == attester_id:
         conn.close()
         return "Cannot attest your own action."
