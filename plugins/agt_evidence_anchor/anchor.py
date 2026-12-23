@@ -2,8 +2,8 @@
 Mycelium Trails — community plugin for the AGT EvidenceAnchor SPI.
 
 Implements EvidenceAnchor (anchor + verify) backed by Mycelium Trails
-on Arbitrum. Evidence hashes are written as trail records via the public
-argentum.rgiskard.xyz API and are immutable once anchored.
+on Arbitrum One, through the argentum.rgiskard.xyz API.
+anchor() posts to POST /trails, which currently rejects this body: it does not work against the current server.
 
 Install:
     pip install requests
@@ -13,12 +13,24 @@ Registration (explicit, as required by AGT):
     agt_registry.register("mycelium", MyceliumAnchor())
 
 Conforms to: MYCELIUM-EXTERNAL-ANCHOR-PROPOSAL.md v3
-Append-only: Mycelium Trails records cannot be modified or deleted once written.
+An anchoring transaction cannot be changed once confirmed; the record read by verify() lives in the server's database.
+
+What VERIFIED means, and what it does not
+-----------------------------------------
+VERIFIED: the server at base_url holds a record with this trail_id and agent_id (and action_ref, when the
+receipt has one) whose stored evidence hash equals yours. Nothing more. In particular it does NOT establish:
+  - who wrote the record: the agent_id comes from the receipt and is not proof of authorship;
+  - when: receipt.anchored_at and receipt.backend are not checked;
+  - that action_ref derives from any preimage, or which service wrote the record;
+  - anything on chain: this plugin does not read the chain. An inclusion proof is the transaction hash
+    the server reports for a record it marks 'anchored'; check that transaction yourself.
+You are trusting the server.
 """
 
 from __future__ import annotations
 
 import datetime
+import re
 import time
 from typing import Any
 
@@ -38,12 +50,18 @@ _BACKEND_NAME = "mycelium-trails"
 _DEFAULT_TIMEOUT = 10
 
 
+def _tx_hash(value: Any) -> str:
+    """A transaction hash as 0x + 64 hex, or "" if the value is not one (the server stores it without 0x too)."""
+    m = re.fullmatch(r"(?:0x)?([0-9a-fA-F]{64})", value) if isinstance(value, str) else None
+    return f"0x{m.group(1)}" if m else ""
+
+
 class MyceliumAnchor(EvidenceAnchor):
     """
-    AGT EvidenceAnchor community plugin backed by Mycelium Trails on Arbitrum.
+    AGT EvidenceAnchor community plugin backed by Mycelium Trails on Arbitrum One.
 
-    anchor() writes a trail record and returns a receipt with the trail_id
-    and action_ref. verify() confirms the evidence_hash via /trails/verify.
+    anchor() is meant to write a trail record and return a receipt; see the module note: it
+    does not work against the current server. verify() confirms the evidence_hash via /trails/verify.
 
     Failure semantics: anchor() raises RuntimeError on network failure.
     The caller (AGT runtime) applies mode semantics (enforce/queue/best_effort).
@@ -120,8 +138,14 @@ class MyceliumAnchor(EvidenceAnchor):
         except requests.RequestException as exc:
             raise RuntimeError(f"MyceliumAnchor.anchor failed: {exc}") from exc
 
+        for key, sent in (("action_ref", action_ref), ("agent_id", agent_id)):
+            if key in data and data[key] != sent:      # an answer about another record is not our receipt
+                raise RuntimeError(f"MyceliumAnchor.anchor failed: the server answered with another {key}")
+
         trail_id = data.get("trail_id", "")
-        tx_hash = data.get("tx_hash") or data.get("payment_hash", "")
+        if not trail_id:                                   # such a receipt could never be verified
+            raise RuntimeError("MyceliumAnchor.anchor failed: the server returned no trail_id")
+        tx_hash = data.get("tx_hash") or ""      # never the payment_hash: that is the evidence hash, not a transaction
         anchored_at = data.get("anchored_at") or ts_str
 
         return AnchorReceipt(
@@ -144,11 +168,18 @@ class MyceliumAnchor(EvidenceAnchor):
         present in receipt.metadata. Falls back to GET /trails/{trail_id}.
 
         Returns AnchorVerifyResult with:
-          VERIFIED           — hash confirmed, InclusionProof included
-          NOT_FOUND          — trail_id does not exist
-          HASH_MISMATCH      — trail exists but stored hash differs
-          BACKEND_UNAVAILABLE — network or API error
+          VERIFIED           — the server's record matches (see the module note); the InclusionProof
+                               is present only for an 'anchored' record with a 64-hex tx_hash
+          NOT_FOUND          — no record for this receipt, another record, or a malformed receipt
+          HASH_MISMATCH      — no stored hash, a different one, or a receipt for another hash
+          BACKEND_UNAVAILABLE — network or API error, or an unexpected response shape
         """
+        # a receipt we cannot bind to one record is rejected, not raised on
+        if (not isinstance(receipt.metadata, dict) or not isinstance(receipt.anchor_id, str)
+                or not receipt.anchor_id):
+            return AnchorVerifyResult(status=AnchorVerifyStatus.NOT_FOUND, evidence_hash=evidence_hash,
+                                      error_detail="malformed receipt: metadata and a trail_id are required")
+
         action_ref = receipt.metadata.get("action_ref")
         agent_id = receipt.metadata.get("agent_id", self.agent_id)
 
@@ -188,23 +219,48 @@ class MyceliumAnchor(EvidenceAnchor):
         # returned None, making HASH_MISMATCH unreachable dead code. Fix reads the
         # actual field (delegation_ref is where an external payment_hash/evidence_hash
         # lands, per mycelium_trails.get_trail_by_payment_hash).
+        # The response must be ABOUT the record we asked for, and must carry the evidence hash we expect.
+        # Anything else is not VERIFIED: a 200 is not proof (a trail of another agent/action_ref, verified=false
+        # with a trail attached, or a trail with no stored hash all used to pass).
+        if not isinstance(data, dict):
+            return AnchorVerifyResult(status=AnchorVerifyStatus.BACKEND_UNAVAILABLE, evidence_hash=evidence_hash,
+                                      error_detail="unexpected response shape")
         trail = data["trail"] if isinstance(data.get("trail"), dict) else data
-
-        if not data.get("verified", False) and not trail.get("trail_id"):
+        if receipt.evidence_hash != evidence_hash:
+            return AnchorVerifyResult(status=AnchorVerifyStatus.HASH_MISMATCH, evidence_hash=evidence_hash,
+                                      error_detail="the receipt was issued for a different evidence hash")
+        if action_ref:
+            ok = data.get("verified") is True and isinstance(data.get("trail"), dict)
+            same = trail.get("action_ref") == action_ref and trail.get("agent_id") == agent_id
+            same = same and trail.get("trail_id") == receipt.anchor_id
+        else:
+            ok = bool(trail.get("trail_id"))
+            same = trail.get("trail_id") == receipt.anchor_id and trail.get("agent_id") == agent_id
+        if not ok or not same:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.NOT_FOUND,
                 evidence_hash=evidence_hash,
+                error_detail="no verified record for this agent_id/action_ref (or trail_id)" if not ok else "the response is about a different record",
             )
 
         stored_hash = trail.get("delegation_ref") or trail.get("payment_hash")
-        if stored_hash and stored_hash != evidence_hash:
+        if not stored_hash:
+            return AnchorVerifyResult(
+                status=AnchorVerifyStatus.HASH_MISMATCH,
+                evidence_hash=evidence_hash,
+                error_detail="the record has no stored evidence hash",
+            )
+        if stored_hash != evidence_hash:
             return AnchorVerifyResult(
                 status=AnchorVerifyStatus.HASH_MISMATCH,
                 evidence_hash=evidence_hash,
                 error_detail=f"stored: {stored_hash}",
             )
 
-        tx_hash = trail.get("tx_hash") or receipt.metadata.get("tx_hash", "")
+        # the inclusion proof comes ONLY from the backend's own record (never from the receipt we were handed) and only
+        # for a CONFIRMED anchoring (allowlist: 'submitted', 'failed', unknown or missing statuses give no proof; older
+        # rows with a tx_hash but no anchor_status therefore verify without a proof rather than with an unconfirmed one)
+        tx_hash = _tx_hash(trail.get("tx_hash")) if trail.get("anchor_status") == "anchored" else ""
         proof = InclusionProof(
             proof_type="tx_receipt",
             proof_data={
