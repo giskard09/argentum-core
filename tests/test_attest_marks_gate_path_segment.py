@@ -1,8 +1,5 @@
-"""The marks gate of POST /action/{id}/attest must not be satisfied by another id's marks.
+"""The marks lookup of POST /action/{id}/attest is made for the attester_id that is recorded, as one path segment.
 
-attester_id is request input. Interpolated raw into /marks/{attester_id}, 'sybil-1/../holder'
-was asked to marks as /marks/holder and inherited its marks, so invented ids passed the gate
-(and the 5-per-day limit, which is per id) until an action reached 'verified'.
 Marks is simulated in process with httpx.MockTransport; nothing is sent.
 """
 import asyncio

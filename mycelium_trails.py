@@ -113,6 +113,17 @@ _DDL_BILLING = """
 
 TRAIL_UNIT_PRICE_USD: float = 0.003
 
+# Provider activation requests waiting for the operator. At most one per account. request_id changes when the
+# folder changes, so approving an id always approves the folder that was reviewed.
+_DDL_CONFORMANCE_REQUESTS = """
+    CREATE TABLE IF NOT EXISTS payg_conformance_requests (
+        api_key       TEXT PRIMARY KEY,
+        request_id    TEXT NOT NULL UNIQUE,
+        folder        TEXT NOT NULL,
+        requested_at  INTEGER NOT NULL
+    )
+"""
+
 _DDL_MIGRATIONS = [
     "ALTER TABLE trails ADD COLUMN scope TEXT",
     "ALTER TABLE trails ADD COLUMN delegation_ref TEXT",
@@ -157,6 +168,7 @@ def init_db(db_path: str) -> None:
         conn.execute(_DDL_USDC_INTENTS)
         conn.execute(_DDL_EXTERNAL_NONCES)
         conn.execute(_DDL_BILLING)
+        conn.execute(_DDL_CONFORMANCE_REQUESTS)
         for stmt in _DDL_MIGRATIONS:
             try:
                 conn.execute(stmt)
@@ -837,10 +849,16 @@ def rotate_payg_account(db_path: str, old_api_key: str) -> Optional[dict]:
     ts = int(time.time())
     conn = _connect(db_path)
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.execute(
             "UPDATE payg_accounts SET api_key = ?, updated_at = ? WHERE api_key=?",
             (new_api_key, ts, old_api_key),
         )
+        conn.execute(
+            "UPDATE payg_conformance_requests SET api_key = ? WHERE api_key=?",
+            (new_api_key, old_api_key),
+        )
+        conn.execute("COMMIT")
         if cur.rowcount == 0:
             return None
         row = conn.execute(
@@ -986,6 +1004,80 @@ def set_conformance_source(db_path: str, api_key: str, source: str) -> Optional[
             "SELECT api_key, agent_id, tier, credit_trails, conformance_source FROM payg_accounts WHERE api_key=?",
             (api_key,),
         ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def request_conformance(db_path: str, api_key: str, folder: str) -> str:
+    """Records a pending activation request and returns its request_id. Never touches payg_accounts.
+
+    Repeating the same folder keeps the existing request; another folder replaces it under a new request_id.
+    """
+    conn = _connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO payg_conformance_requests (api_key, request_id, folder, requested_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(api_key) DO UPDATE SET request_id=excluded.request_id, folder=excluded.folder, "
+            "requested_at=excluded.requested_at WHERE folder <> excluded.folder",
+            (api_key, uuid.uuid4().hex, folder, int(time.time())),
+        )
+        return conn.execute(
+            "SELECT request_id FROM payg_conformance_requests WHERE api_key=?", (api_key,)
+        ).fetchone()["request_id"]
+    finally:
+        conn.close()
+
+
+def list_conformance_requests(db_path: str, limit: int = 200) -> list[dict]:
+    """Pending requests, oldest first, without api_keys. agent_id is what the account declared, not proven."""
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT r.request_id, a.agent_id, r.folder, r.requested_at, a.conformance_source AS active_source "
+            "FROM payg_conformance_requests r JOIN payg_accounts a ON a.api_key = r.api_key "
+            "ORDER BY r.requested_at, r.rowid LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_conformance_request(db_path: str, request_id: str) -> Optional[dict]:
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT request_id, folder, requested_at FROM payg_conformance_requests WHERE request_id=?",
+            (request_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def resolve_conformance_request(db_path: str, request_id: str, approve: bool) -> Optional[dict]:
+    """Closes a pending request; on approval the account gets the requested folder. Returns the account or None."""
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        req = conn.execute(
+            "SELECT api_key, folder FROM payg_conformance_requests WHERE request_id=?", (request_id,)
+        ).fetchone()
+        if req is None:
+            conn.execute("ROLLBACK")
+            return None
+        if approve:
+            conn.execute(
+                "UPDATE payg_accounts SET conformance_source = ?, updated_at = ? WHERE api_key = ?",
+                (req["folder"], int(time.time()), req["api_key"]),
+            )
+        conn.execute("DELETE FROM payg_conformance_requests WHERE request_id=?", (request_id,))
+        row = conn.execute(
+            "SELECT api_key, agent_id, tier, credit_trails, conformance_source FROM payg_accounts WHERE api_key=?",
+            (req["api_key"],),
+        ).fetchone()
+        conn.execute("COMMIT")
         return dict(row) if row else None
     finally:
         conn.close()

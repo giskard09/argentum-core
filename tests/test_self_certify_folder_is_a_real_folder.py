@@ -1,8 +1,5 @@
-"""POST /payg/account/self-certify checks that examples/conformance/<folder> exists in argentum-core.
+"""POST /payg/account/self-certify only accepts the name of a folder that exists under examples/conformance.
 
-folder comes from the request. '.' and '..' are collapsed by the HTTP client, so the check ran on
-examples/conformance or on examples, which always exist and have content, and the name was stored
-as the account's conformance_source (karma weight 0.7 and no daily/monthly trail limit).
 GitHub is simulated in process with httpx.MockTransport; nothing is sent.
 """
 import os
@@ -60,9 +57,9 @@ def test_folder_that_is_not_a_real_folder_is_not_certified(env, path):
     assert stored is None
 
 
-def test_a_real_folder_still_certifies_and_the_url_is_that_folder(env):
+def test_a_real_folder_is_accepted_as_a_request_and_the_url_is_that_folder(env):
     r, stored = _certify(env, "examples/conformance/delegation-chain-ref/", "agent-real")
-    assert r.status_code == 200 and stored == "delegation-chain-ref"
+    assert r.status_code == 202 and stored is None
     assert env[3][-1] == "/repos/giskard09/argentum-core/contents/examples/conformance/delegation-chain-ref"
 
 

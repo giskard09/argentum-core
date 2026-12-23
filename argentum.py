@@ -585,11 +585,7 @@ async def store_in_memory(content: str, entity_id: str, metadata: dict):
 async def get_attester_mark_count(attester_id: str) -> int:
     """Returns number of marks held by attester. 0 on any error (marks offline = fail open).
 
-    attester_id comes from the request body and is put in the URL as ONE path segment.
-    Raw, 'x/../victim' and 'victim?y' reach marks as /marks/victim (httpx collapses dot
-    segments and splits at '?'): any id inherited the marks of one real holder, which
-    passed the marks gate of /attest for unlimited invented ids. '.' and '..' survive
-    quoting and are still collapsed, so they have no URL and count as 0 marks.
+    attester_id is request input: it is escaped as one path segment, and an id made only of dot segments counts as 0.
     """
     if attester_id in (".", ".."):
         return 0
@@ -1547,34 +1543,113 @@ def create_payg_account(request: Request, agent_id: str):
     return {"api_key": api_key, "agent_id": agent_id, "tier": "free", "credit_trails": 0}
 
 
+_SELF_CERTIFY_REPO = "giskard09/argentum-core"
+_CONFORMANCE_BASE  = "examples/conformance"
+
+
+def _conformance_weight(source: str) -> float:
+    """Karma per external trail for an account's conformance_source. Single place: /external/trail applies it, admin reports it."""
+    source = (source or "").strip().lower()
+    if not source:
+        return KARMA_DEFAULT_WEIGHT
+    return CONFORMANCE_TIER.get(source, KARMA_PROVIDER_WEIGHT)
+
+
+async def _conformance_folder_error(folder: str) -> Optional[tuple[int, str]]:
+    """None if examples/conformance/<folder> exists in argentum-core with content, else (status, message)."""
+    if not folder or folder in (".", "..") or "/" in folder:
+        return 422, "conformance_path must name a folder under " + _CONFORMANCE_BASE
+    gh_url = f"https://api.github.com/repos/{_SELF_CERTIFY_REPO}/contents/{_CONFORMANCE_BASE}/{_quote(folder, safe='')}"
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get(gh_url, headers={"Accept": "application/vnd.github+json",
+                                                  "X-GitHub-Api-Version": "2022-11-28"})
+    except Exception:
+        return 502, "could not reach GitHub API"
+    if r.status_code == 404:
+        return 422, f"conformance folder not found in argentum-core: {_CONFORMANCE_BASE}/{folder}"
+    if r.status_code != 200:
+        return 502, f"GitHub API error: {r.status_code}"
+    items = r.json()
+    if not isinstance(items, list) or len(items) == 0:
+        return 422, "conformance folder exists but is empty"
+    return None
+
+
+def _require_admin(request: Request) -> None:
+    token = request.headers.get("X-Admin-Token", "")
+    if not ADMIN_TOKEN or not hmac.compare_digest(token.encode(), ADMIN_TOKEN.encode()):
+        raise HTTPException(401, "invalid or missing X-Admin-Token")
+
+
 class ConformanceRequest(BaseModel):
-    api_key: str
+    api_key: Optional[str] = None
     source: Optional[str] = None
+    request_id: Optional[str] = None
+    reject: bool = False
+
+
+@app.get("/payg/conformance/requests")
+def list_account_conformance_requests(request: Request):
+    """Admin — pending provider activation requests, oldest first. No api_keys.
+
+    agent_id is declared by whoever opened the account: compare the folder with the author of its merged PR before approving.
+    """
+    _require_admin(request)
+    rows = mycelium_trails.list_conformance_requests(TRAILS_DB)
+    return {"count": len(rows), "requests": rows}
 
 
 @app.post("/payg/account/conformance")
-def set_account_conformance(body: ConformanceRequest, request: Request):
-    """Admin — setea conformance_source en una cuenta PAYG.
+async def set_account_conformance(body: ConformanceRequest, request: Request):
+    """Admin — the only route that activates a conformance_source. Requires X-Admin-Token. JSON body, one of:
 
-    Requiere header X-Admin-Token. api_key y source van en el body JSON.
-    Source debe ser uno de los tiers en CONFORMANCE_TIER (aps, nobulex, safeagent…)
-    o ausente/vacío para resetear.
+    {request_id}                approve a pending self-certify request (activates the folder it names)
+    {request_id, reject: true}  discard it; the account is left as it was
+    {api_key, source}           set source directly: a CONFORMANCE_TIER key, or a folder that exists under
+                                examples/conformance in argentum-core
+    {api_key}                   reset (source missing or empty)
     """
-    token = request.headers.get("X-Admin-Token", "")
-    if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
-        raise HTTPException(401, "invalid or missing X-Admin-Token")
-    source = body.source or ""
-    account = mycelium_trails.set_conformance_source(TRAILS_DB, body.api_key, source)
-    if account is None:
-        raise HTTPException(404, "api_key not found")
-    weight = CONFORMANCE_TIER.get(source.lower(), KARMA_DEFAULT_WEIGHT)
-    return {
-        "api_key":            account["api_key"],
+    _require_admin(request)
+    if bool(body.request_id) == bool(body.api_key):
+        raise HTTPException(422, "send either request_id or api_key")
+
+    if body.request_id:
+        if body.source is not None:
+            raise HTTPException(422, "source is taken from the request; do not send it with request_id")
+        pending = mycelium_trails.get_conformance_request(TRAILS_DB, body.request_id)
+        if pending is None:
+            raise HTTPException(404, "request_id not found")
+        if not body.reject:
+            problem = await _conformance_folder_error(pending["folder"])
+            if problem:
+                raise HTTPException(*problem)
+        account = mycelium_trails.resolve_conformance_request(TRAILS_DB, body.request_id, approve=not body.reject)
+        if account is None:
+            raise HTTPException(404, "request_id not found")
+    else:
+        if body.reject:
+            raise HTTPException(422, "reject needs request_id")
+        source = (body.source or "").strip().lower()
+        if source and source not in CONFORMANCE_TIER:
+            problem = await _conformance_folder_error(source)
+            if problem:
+                raise HTTPException(*problem)
+        account = mycelium_trails.set_conformance_source(TRAILS_DB, body.api_key, source)
+        if account is None:
+            raise HTTPException(404, "api_key not found")
+
+    active = (account["conformance_source"] or "").strip().lower()
+    result = {
         "agent_id":           account["agent_id"],
         "conformance_source": account["conformance_source"],
-        "karma_weight":       weight,
-        "tier":               "conformance_verified" if source in CONFORMANCE_TIER else "default",
+        "karma_weight":       _conformance_weight(active),
+        "tier":               "conformance_verified" if active in CONFORMANCE_TIER else "default",
+        "trail_limit":        "unlimited" if active else "standard",
     }
+    if body.api_key:
+        result["api_key"] = account["api_key"]
+    return result
 
 
 class WebhookRequest(BaseModel):
@@ -1630,26 +1705,19 @@ def rotate_account_api_key(body: RotateRequest, request: Request):
     }
 
 
-_SELF_CERTIFY_REPO = "giskard09/argentum-core"
-_CONFORMANCE_BASE  = "examples/conformance"
-
 # Rate-limit: 1 self-certify per api_key per 60s — prevents GH API hammering
 _self_certify_last: dict[str, float] = {}
 
 
 @app.post("/payg/account/self-certify")
 async def self_certify_provider(request: Request):
-    """Auto-declaración de conformance para Providers.
+    """Pedido de activación como Provider. No activa nada: deja un pedido pendiente.
 
-    El integrador declara la ruta de su carpeta de conformance en argentum-core.
-    El sistema verifica vía GitHub API que esa ruta existe con al menos un archivo,
-    extrae el conformance_source del nombre de la carpeta, y activa trails ilimitados.
+    Comprueba que la carpeta declarada existe con contenido en argentum-core y registra el pedido.
+    La cuenta no cambia hasta que un admin lo aprueba en POST /payg/account/conformance.
 
-    Body: { "api_key": "...", "conformance_path": "examples/conformance/<folder>/" }
-    conformance_repo debe ser "giskard09/argentum-core" — solo nuestro repo cuenta.
-
-    Gate real: el PR con los vectores byte-identical debe estar mergeado en argentum-core.
-    La auto-declaración solo automatiza el paso de activación manual.
+    Body: { "api_key": "...", "conformance_repo": "giskard09/argentum-core",
+            "conformance_path": "examples/conformance/<folder>/" }
     """
     import time as _time_mod
     try:
@@ -1684,8 +1752,6 @@ async def self_certify_provider(request: Request):
     folder = conformance_path[len(_CONFORMANCE_BASE) + 1:].split("/")[0].lower().strip()
     if not folder:
         return JSONResponse({"error": "could not extract folder name from conformance_path"}, status_code=422)
-    # "." and ".." are collapsed by the HTTP client in the GitHub URL below: the check would run
-    # on examples/conformance or on examples, which always exist, and the name would be stored.
     if folder in (".", ".."):
         return JSONResponse({"error": "conformance_path must name a folder under " + _CONFORMANCE_BASE}, status_code=422)
 
@@ -1708,45 +1774,21 @@ async def self_certify_provider(request: Request):
         return JSONResponse({"error": "rate limited — wait 60s between self-certify calls"}, status_code=429)
     _self_certify_last[api_key] = now_ts
 
-    # Verificar vía GitHub API que la carpeta existe y tiene contenido
-    gh_url = f"https://api.github.com/repos/{_SELF_CERTIFY_REPO}/contents/{_CONFORMANCE_BASE}/{_quote(folder, safe='')}"
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.get(gh_url, headers={"Accept": "application/vnd.github+json",
-                                                   "X-GitHub-Api-Version": "2022-11-28"})
-    except Exception:
-        return JSONResponse({"error": "could not reach GitHub API"}, status_code=502)
+    problem = await _conformance_folder_error(folder)
+    if problem:
+        return JSONResponse({"error": problem[1]}, status_code=problem[0])
 
-    if r.status_code == 404:
-        return JSONResponse(
-            {"error": f"conformance folder not found in argentum-core: {_CONFORMANCE_BASE}/{folder}"},
-            status_code=422,
-        )
-    if r.status_code != 200:
-        return JSONResponse({"error": f"GitHub API error: {r.status_code}"}, status_code=502)
+    result = {"agent_id": account["agent_id"], "conformance_path": f"{_CONFORMANCE_BASE}/{folder}"}
+    if (account["conformance_source"] or "").strip().lower() == folder:
+        return JSONResponse({"status": "active", **result}, status_code=200)
 
-    items = r.json()
-    if not isinstance(items, list) or len(items) == 0:
-        return JSONResponse({"error": "conformance folder exists but is empty"}, status_code=422)
-
-    # Activar conformance_source
-    updated = mycelium_trails.set_conformance_source(TRAILS_DB, api_key, folder)
-    if updated is None:
-        return JSONResponse({"error": "failed to update account"}, status_code=500)
-
-    # self-certify siempre recibe KARMA_PROVIDER_WEIGHT — nunca peso de tier explícito
-    # (el check de CONFORMANCE_TIER arriba ya bloquea impersonation, pero hacerlo
-    # explícito acá hace que el peso sea correcto independientemente del dict)
-    weight = KARMA_PROVIDER_WEIGHT
+    request_id = mycelium_trails.request_conformance(TRAILS_DB, api_key, folder)
     return JSONResponse({
-        "ok": True,
-        "api_key": api_key,
-        "agent_id": updated["agent_id"],
-        "conformance_source": folder,
-        "conformance_path": f"{_CONFORMANCE_BASE}/{folder}",
-        "karma_weight": weight,
-        "trail_limit": "unlimited",
-    }, status_code=200)
+        "status": "pending",
+        "request_id": request_id,
+        **result,
+        "message": "Request recorded. The account does not change until it is reviewed and approved.",
+    }, status_code=202)
 
 
 # ── LIGHTNING ────────────────────────────────────────────────────────────────
@@ -3202,7 +3244,7 @@ def get_leaderboard(top: int = 10) -> str:
 async def external_trail(request: Request):
     """Registra trail de implementación externa y acumula karma según conformance tier.
 
-    Tier 0.7 (aps, nobulex): conformance_source registrado en payg_accounts.
+    Tier 0.7 (aps, nobulex, provider aprobado): conformance_source registrado en payg_accounts.
     Tier 0.2 (default): action_ref válido, source desconocido.
     Tier nexus: usar /nexus/trail — requiere anchor on-chain.
 
@@ -3240,12 +3282,7 @@ async def external_trail(request: Request):
 
     # tier viene del registro de la cuenta, no del cuerpo
     conformance_source = (account.get("conformance_source") or "").strip().lower()
-    if conformance_source in CONFORMANCE_TIER:
-        weight = CONFORMANCE_TIER[conformance_source]
-    elif conformance_source:
-        weight = KARMA_PROVIDER_WEIGHT   # self-certified provider, folder name as source
-    else:
-        weight = KARMA_DEFAULT_WEIGHT
+    weight = _conformance_weight(conformance_source)
     # cualquier conformance_source no vacío = verificado = ilimitado (rate_limit_cap=0
     # salta el bloque entero diario+mensual en record_trail)
     is_verified_provider = bool(conformance_source)

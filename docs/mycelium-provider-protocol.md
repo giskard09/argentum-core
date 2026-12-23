@@ -1,6 +1,6 @@
 # Mycelium Provider Protocol
 
-**Version:** 1.1 | **Published:** 2026-06-20 | **Revised:** 2026-11-24 (empty `scope` now out of profile; v1.0 said to pass `""`)
+**Version:** 1.2 | **Published:** 2026-06-20 | **Revised:** 2026-12-22 (Provider activation is reviewed by the operator; v1.1 said it was immediate). 2026-11-24, v1.1: empty `scope` out of profile; v1.0 said to pass `""`
 
 A "Mycelium Provider" is any system that computes `action_ref` deterministically and submits trails to ARGENTUM via `/external/trail`. This document is the integration reference.
 
@@ -23,9 +23,9 @@ Returns your `api_key` immediately. No signup required.
 }
 ```
 
-Once your conformance vectors are merged into `argentum-core`, activate unlimited trails with `self-certify` (see §0.1 below).
+Once your conformance vectors are merged into `argentum-core`, request activation as a Provider with `self-certify` (see §0.1 below).
 
-### 0.1 Activate as a verified Provider
+### 0.1 Request activation as a Provider
 
 After your conformance PR is merged:
 
@@ -40,29 +40,30 @@ Content-Type: application/json
 }
 ```
 
-The system verifies via GitHub API that the folder exists in `argentum-core` with at least one file, extracts the `conformance_source` from the folder name, and activates unlimited trail submission immediately.
+The endpoint checks via the GitHub API that the folder exists in `argentum-core` with at least one file and records a pending request. It does not activate anything: we review each request against the merged PR and answer within 48 hours. Until it is approved, the account keeps the default karma weight and the standard trail limits.
 
-**Response:**
+**Response (`202 Accepted`):**
 
 ```json
 {
-  "ok": true,
-  "api_key": "ark_...",
+  "status": "pending",
+  "request_id": "...",
   "agent_id": "your-agent-id",
-  "conformance_source": "your-folder",
   "conformance_path": "examples/conformance/your-folder",
-  "karma_weight": 0.7,
-  "trail_limit": "unlimited"
+  "message": "Request recorded. The account does not change until it is reviewed and approved."
 }
 ```
+
+Once approved, trails sent to `/external/trail` carry the Provider karma weight (0.7) and have no daily or monthly limit. Calling the endpoint again for a folder that is already active on the account returns `200` with `"status": "active"`.
 
 **Rules:**
 - `conformance_repo` must be `"giskard09/argentum-core"` — only our repo counts as the gate
 - `conformance_path` must be under `examples/conformance/`
 - The folder must exist and be non-empty (your PR must be merged before calling this)
 - Rate-limited to 1 call per `api_key` per 60 seconds
+- One pending request per account: repeating the same folder keeps the request, naming another folder replaces it
 
-**The gate is the merged PR, not this endpoint.** Any folder that exists in `argentum-core` passed the review. Self-certify just automates the activation step.
+**The gate is the merged PR plus our review of who is asking.** A folder that exists shows that its vectors were reviewed, not that the account belongs to its author.
 
 ---
 
