@@ -54,17 +54,21 @@ When you reach 1,000 trails in a calendar month, the API returns:
 | **Payment** | Lightning (sats) · USDC on Arbitrum |
 | **Credits** | Added within 24h of on-chain confirmation |
 
-**Get started in two steps:**
+**Get started in three steps:**
 
 ```bash
 # 1. Create your PAYG account
 curl -X POST "https://argentum-api.rgiskard.xyz/payg/account?agent_id=my-agent-001"
 
-# 2. Get a USDC deposit address for N trails
+# 2. Get a USDC deposit address for N trails; from_address is the wallet you will pay from
 curl -X POST https://argentum-api.rgiskard.xyz/payg/topup/usdc \
   -H "Content-Type: application/json" \
-  -d '{"api_key": "<your-api-key>", "trails": 500}'
+  -d '{"api_key": "<your-api-key>", "trails": 500, "from_address": "0x<your-wallet>"}'
+
+# 3. Once the credit is added, send "api_key": "<your-api-key>" in the body of every POST /nexus/trail
 ```
+
+Credit is spent only when its `api_key` is sent. Without it, requests count against the Free limits and the daily anchor quota: see [Rate limits and billing](guides/integration.md#rate-limits-and-billing).
 
 ## Enterprise
 

@@ -168,10 +168,11 @@ Content-Type: application/json
 | 401 | `api_key not found` | Unknown or revoked key |
 | 409 | `action_ref already processed` | Replay — this nonce was already submitted |
 | 422 | `action_ref must be 64 hex chars` | Malformed hash |
+| 429 | `rate limit exceeded` | Over the free limits; nothing recorded, the same `action_ref` can be sent again later |
 
 ### Tier / karma_delta by conformance_source
 
-Your account's `conformance_source` is set at registration:
+Your account's `conformance_source` is set when its activation request is approved:
 
 | Source | karma_delta | Condition |
 |--------|-------------|-----------|
