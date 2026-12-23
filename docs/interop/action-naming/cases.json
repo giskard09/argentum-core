@@ -1,0 +1,290 @@
+[
+ {
+  "id": "same-label",
+  "why": "Both systems use one name and describe it alike.",
+  "records": [
+   {
+    "system": "gateway",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   },
+   {
+    "system": "ledger",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   }
+  ],
+  "descriptions": {
+   "gateway": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   },
+   "ledger": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   }
+  },
+  "expected": {
+   "same_action_ref": true,
+   "action": "same as described",
+   "also_differs": []
+  }
+ },
+ {
+  "id": "two-labels-described",
+  "why": "Two names for one act. Only action_type changes. The references differ; the descriptions agree.",
+  "records": [
+   {
+    "system": "gateway",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   },
+   {
+    "system": "ledger",
+    "agent_id": "refund-agent.example",
+    "action_type": "refund.create",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   }
+  ],
+  "descriptions": {
+   "gateway": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   },
+   "ledger": {
+    "refund.create": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   }
+  },
+  "expected": {
+   "same_action_ref": false,
+   "action": "same as described",
+   "also_differs": []
+  }
+ },
+ {
+  "id": "two-labels-undescribed",
+  "why": "As above, but the ledger publishes no description. A similar name is not evidence.",
+  "records": [
+   {
+    "system": "gateway",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   },
+   {
+    "system": "ledger",
+    "agent_id": "refund-agent.example",
+    "action_type": "refund.create",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   }
+  ],
+  "descriptions": {
+   "gateway": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   }
+  },
+  "expected": {
+   "same_action_ref": false,
+   "action": "not established",
+   "also_differs": []
+  }
+ },
+ {
+  "id": "same-label-other-effect",
+  "why": "One name, equal references, two meanings: the ledger's refund only opens a request.",
+  "records": [
+   {
+    "system": "gateway",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   },
+   {
+    "system": "ledger",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   }
+  ],
+  "descriptions": {
+   "gateway": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   },
+   "ledger": {
+    "payment.refund": {
+     "class": "write",
+     "target": "order",
+     "changes": [
+      "refund_requested"
+     ],
+     "inverse": "refund.cancel",
+     "oversight": "none"
+    }
+   }
+  },
+  "expected": {
+   "same_action_ref": true,
+   "action": "described differently",
+   "also_differs": [
+    "inverse",
+    "oversight"
+   ]
+  }
+ },
+ {
+  "id": "two-labels-other-occurrence",
+  "why": "The descriptions agree but the records concern different orders.",
+  "records": [
+   {
+    "system": "gateway",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   },
+   {
+    "system": "ledger",
+    "agent_id": "refund-agent.example",
+    "action_type": "refund.create",
+    "scope": "order:8813",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   }
+  ],
+  "descriptions": {
+   "gateway": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   },
+   "ledger": {
+    "refund.create": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   }
+  },
+  "expected": {
+   "same_action_ref": false,
+   "action": "same kind, occurrence not established",
+   "also_differs": []
+  }
+ },
+ {
+  "id": "same-act-other-oversight",
+  "why": "The act is described alike; the two systems require different human oversight. Reported, not merged.",
+  "records": [
+   {
+    "system": "gateway",
+    "agent_id": "refund-agent.example",
+    "action_type": "payment.refund",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   },
+   {
+    "system": "ledger",
+    "agent_id": "refund-agent.example",
+    "action_type": "refund.create",
+    "scope": "order:8812",
+    "timestamp": "2026-12-20T10:00:00.000Z"
+   }
+  ],
+  "descriptions": {
+   "gateway": {
+    "payment.refund": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "signature"
+    }
+   },
+   "ledger": {
+    "refund.create": {
+     "class": "transfer",
+     "target": "order",
+     "changes": [
+      "amount_refunded"
+     ],
+     "inverse": null,
+     "oversight": "none"
+    }
+   }
+  },
+  "expected": {
+   "same_action_ref": false,
+   "action": "same as described",
+   "also_differs": [
+    "oversight"
+   ]
+  }
+ }
+]
