@@ -34,7 +34,7 @@ A conformant verifier **MUST**:
 1. Recompute `action_ref` over the presented tuple before accepting any attestation.
 2. Reject with `RESCOPED_REPLAY` if embedded and recomputed `action_ref` diverge.
 3. Reject with `AMBIGUOUS_ISSUER_BINDING` if `(claim_type, evidenceType, source_provider_did)` does not uniquely select a verdict.
-4. Reject with `SEMANTIC_DRIFT` if `action_type` is not from the closed canonical vocabulary at both issuance and verification.
+4. Reject with `SEMANTIC_DRIFT` if `action_type` at verification differs from `action_type` at issuance.
 5. Walk `parent_composition_ref` chains with a visited set and reject with `PROVENANCE_LOOP` on revisit.
 
 And **MUST NOT** reject when:

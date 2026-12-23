@@ -1,6 +1,6 @@
 {
   "export_version": "conformance-vectors-v1",
-  "generated_at": "2026-12-17T23:49:05.000Z",
+  "generated_at": "2026-12-23T11:48:11.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
   "set_count": 78,
@@ -9396,7 +9396,7 @@
           "attribution": "agentgraph-co/agentgraph",
           "id_ref": "draft-giskard-aeoess-action-ref",
           "generated_at": "2026-05-31",
-          "updated_at": "2026-06-04",
+          "updated_at": "2026-12-23",
           "purpose": "Near-miss conformance vectors for action_ref. Each vector represents a failure mode that a verifier MUST reject (fail-closed). An implementation that reproduces the expected_error_code for each input satisfies the near-miss boundary of the action-ref-v1 spec.",
           "action_ref_definition": "action_ref = \"sha256:\" + hex(SHA-256(JCS({agent_id, action_type, scope, timestamp})))",
           "canonicalization": "RFC 8785 (JCS)",
@@ -9586,9 +9586,9 @@
               "expected_receipt_fields": {
                 "issuance_action_ref": "sha256:9752a870dac7100010453be9494ec631c78fd55bb7cb41355cf03592da3862ce",
                 "verification_action_ref": "sha256:7ffa1e2e9cbc109ac465ff93a78739f764d406904692aa0354a7e084e7d53db3",
-                "resolution": "rejected: action_type not from closed canonical vocabulary"
+                "resolution": "rejected: action_type at verification differs from action_type at issuance"
               },
-              "rationale": "action_type MUST be a closed vocabulary with canonical values, or issuance and verification silently compute different action_refs. Normalizing-then-matching would mask the drift; fail-closed surfaces it."
+              "rationale": "action_type is in the preimage, so issuance and verification must use the same string or they compute different action_refs. Normalizing-then-matching would mask the drift; fail-closed surfaces it."
             },
             {
               "name": "same_action_ref_different_state",
