@@ -1,0 +1,10 @@
+{
+  "l1_block_hash": "0x79e46fdbbcca79795fe07c9ecc3500d4e5e10bfb4d063a7de45455742341c6d9",
+  "l1_block": 25377401,
+  "batch_number": 1274841,
+  "anchor_tx": "0xce34a07e547f670d7dbade05e42e164d869f126cd68e9504dba60214d51406cc",
+  "from_l2_node": {
+    "l2_block_time": 1782182521,
+    "l1_block_number_in_receipt": 25377392
+  }
+}

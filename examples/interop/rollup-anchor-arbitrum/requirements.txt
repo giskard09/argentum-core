@@ -1,0 +1,6 @@
+brotli==1.2.1
+ckzg==2.1.8
+rlp==5.0.0
+eth-utils==6.0.0
+eth-hash[pycryptodome]==0.8.0
+trie==3.1.0

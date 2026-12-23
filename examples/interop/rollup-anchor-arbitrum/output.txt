@@ -1,0 +1,18 @@
+     trusted L1 block hash: 0x79e46fdbbcca79795fe07c9ecc3500d4e5e10bfb4d063a7de45455742341c6d9
+ok   block header hashes to the trusted L1 block hash
+ok   header block number is 25377401
+ok   batch transaction is proven to be in the block (transactions root)
+ok   batch transaction is a blob transaction
+ok   it is sent to the Arbitrum One sequencer inbox
+ok   its first argument is batch number 1274841
+ok   it signs exactly three blob hashes
+ok   blob 0 matches the hash in the batch transaction
+ok   blob 1 matches the hash in the batch transaction
+ok   blob 2 matches the hash in the batch transaction
+ok   tx.bin hashes to the anchor transaction hash
+ok   batch header byte says brotli
+ok   the signed transaction is exactly one of the batch's transactions (1 found, 556 messages)
+     message index 211, counting from zero
+ok   L2 time given by the batch (1782182521) equals the L2 block time
+ok   L1 block number given by the batch (25377392) equals the one in the L2 receipt
+     parent block 25377401, time 1782182615 (from the verified header): 94 s after the L2 time
