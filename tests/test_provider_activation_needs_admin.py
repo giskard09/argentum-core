@@ -116,6 +116,15 @@ def test_listing_shows_the_request_without_api_keys(env):
     assert not any(k in r.text for k in keys)
 
 
+def test_listing_flags_other_accounts_with_the_same_folder_or_agent_id(env):
+    flags = ("others_active_same_folder", "others_pending_same_folder", "others_same_agent_id")
+    a = env.account("author"); env.ask(a)
+    assert [env.pending().json()["requests"][0][f] for f in flags] == [0, 0, 0]
+    env.ask(env.account("author"))                                  # same declared agent_id, same folder
+    env.admin(api_key=env.account("third"), source=FOLDER)          # folder already active elsewhere
+    assert [[x[f] for f in flags] for x in env.pending().json()["requests"]] == [[1, 1, 1], [1, 1, 1]]
+
+
 def test_repeating_keeps_one_request_and_changing_folder_changes_its_id(env):
     key = env.account("agent-real")
     first, again = env.ask(key).json()["request_id"], env.ask(key).json()["request_id"]

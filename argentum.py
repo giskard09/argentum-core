@@ -1593,7 +1593,8 @@ class ConformanceRequest(BaseModel):
 def list_account_conformance_requests(request: Request):
     """Admin — pending provider activation requests, oldest first. No api_keys.
 
-    agent_id is declared by whoever opened the account: compare the folder with the author of its merged PR before approving.
+    agent_id is declared by whoever opened the account and proves nothing. Before approving, the author of the merged PR
+    confirms the request_id from their own GitHub account, as a comment on that PR.
     """
     _require_admin(request)
     rows = mycelium_trails.list_conformance_requests(TRAILS_DB)

@@ -1030,11 +1030,20 @@ def request_conformance(db_path: str, api_key: str, folder: str) -> str:
 
 
 def list_conformance_requests(db_path: str, limit: int = 200) -> list[dict]:
-    """Pending requests, oldest first, without api_keys. agent_id is what the account declared, not proven."""
+    """Pending requests, oldest first, without api_keys. agent_id is what the account declared, not proven.
+
+    The three counts are about OTHER accounts; any of them above 0 means the request needs a closer look.
+    """
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT r.request_id, a.agent_id, r.folder, r.requested_at, a.conformance_source AS active_source "
+            "SELECT r.request_id, a.agent_id, r.folder, r.requested_at, a.conformance_source AS active_source, "
+            "(SELECT COUNT(*) FROM payg_accounts o WHERE o.api_key <> r.api_key "
+            " AND LOWER(TRIM(o.conformance_source)) = r.folder) AS others_active_same_folder, "
+            "(SELECT COUNT(*) FROM payg_conformance_requests p WHERE p.api_key <> r.api_key "
+            " AND p.folder = r.folder) AS others_pending_same_folder, "
+            "(SELECT COUNT(*) FROM payg_accounts o WHERE o.api_key <> r.api_key "
+            " AND o.agent_id = a.agent_id) AS others_same_agent_id "
             "FROM payg_conformance_requests r JOIN payg_accounts a ON a.api_key = r.api_key "
             "ORDER BY r.requested_at, r.rowid LIMIT ?",
             (limit,),
