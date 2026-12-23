@@ -16,7 +16,7 @@ from plugins.agt_evidence_anchor.types import (
 
 EVIDENCE_HASH = "sha256:abc123def456"
 TRAIL_ID = "trail-uuid-0001"
-TX_HASH = "0xdeadbeef"
+TX_HASH = "0x" + "d" * 64
 ACTION_REF = "a" * 64
 
 
@@ -244,3 +244,31 @@ class TestVerifyIsStrict:
             assert self._run(self._trail(anchor_status=status)).inclusion_proof is None, status
         assert self._run(self._trail()).inclusion_proof is None                  # missing status
         assert self._run(self._trail(anchor_status="anchored")).inclusion_proof is not None
+
+
+class TestVerifyRejectsUnbindableInput:
+    def _run(self, anchor_id=TRAIL_ID, metadata="default", tx=TX_HASH):
+        md = {"action_ref": ACTION_REF, "agent_id": "test-agent"} if metadata == "default" else metadata
+        rc = AnchorReceipt(backend="mycelium-trails", anchor_id=anchor_id, anchored_at="x",
+                           evidence_hash=EVIDENCE_HASH, metadata=md)
+        resp = MagicMock(); resp.status_code = 200; resp.raise_for_status = MagicMock()
+        resp.json.return_value = {"verified": True, "trail": {
+            "trail_id": TRAIL_ID, "agent_id": "test-agent", "action_ref": ACTION_REF,
+            "delegation_ref": EVIDENCE_HASH, "tx_hash": tx, "anchor_status": "anchored"}}
+        with patch("requests.get", return_value=resp):
+            return MyceliumAnchor().verify(EVIDENCE_HASH, rc)
+
+    def test_a_receipt_without_a_trail_id_or_metadata_is_rejected(self):
+        for kw in ({"anchor_id": ""}, {"anchor_id": 7}, {"metadata": None}, {"metadata": []}):
+            assert self._run(**kw).status == AnchorVerifyStatus.NOT_FOUND, kw
+
+    def test_only_a_transaction_hash_is_a_proof(self):
+        for tx in ("lol", "0x1", "0x" + "g" * 64, 5, "0x" + "1" * 64 + "/x"):
+            assert self._run(tx=tx).inclusion_proof is None, tx
+        assert self._run(tx="2" * 64).inclusion_proof.proof_data["tx_hash"] == "0x" + "2" * 64   # stored without 0x
+
+    def test_anchor_refuses_an_answer_without_trail_id(self):
+        resp = MagicMock(); resp.raise_for_status = MagicMock(); resp.json.return_value = {}
+        with patch("requests.post", return_value=resp):
+            with pytest.raises(RuntimeError, match="no trail_id"):
+                MyceliumAnchor().anchor(EVIDENCE_HASH, {})

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed — anchor plugins: stricter `verify()` (2026-12-23)
+
+- `mycelium_evidence_anchor.py` and `plugins/agt_evidence_anchor/`: VERIFIED now requires a receipt with a trail_id, a server answer about the same record and a stored hash equal to the evidence hash. An inclusion proof requires an `anchored` record with a 64-hex tx_hash.
+- Compatibility: receipts or records that verified before can now return NOT_FOUND or HASH_MISMATCH.
+- VERIFIED still trusts the server. `anchor()` does not work against the current `POST /trails`.
+
 ### Added — delegation-ref: optional `delegation_key`; revocation-ref: what `revoker` identifies (2026-12-12)
 
 - delegation-ref, new section "`delegation_key` (additive, optional)": two grants with the same required fields and no other members have the same `delegation_ref`, so after a revocation and a re-grant with identical fields, a revocation that names the old grant by `revoked_delegation_ref` also names the new one. An artifact MAY carry a client-generated `delegation_key`, which enters the hash (same pattern as `revocation_key`, revocation-ref invariant 5); it SHOULD be present when the same grant can be issued again with identical fields. The tag `delegation-ref-v1.0` does not name the field.

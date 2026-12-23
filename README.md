@@ -351,7 +351,7 @@ Conformance vectors are in [`examples/conformance/provider-protocol/`](examples/
 
 - [microsoft/agent-governance-toolkit PR #2244](https://github.com/microsoft/agent-governance-toolkit/pull/2244) — EvidenceAnchor SPI **merged** 2026-05-18. Defines the backend-agnostic pluggable anchoring interface for `agt-evidence.json`. The `action_ref` canonicalization aligns with the four preimage fields published in each TrailRecord.
 
-- [microsoft/agent-governance-toolkit PR #2381](https://github.com/microsoft/agent-governance-toolkit/pull/2381) — Mycelium Trails community plugin (open). Implements the EvidenceAnchor SPI on Arbitrum One. `anchor()` writes trail records via `argentum.rgiskard.xyz`; `verify()` confirms the hash independently without requiring AGT runtime. 19/19 tests. Five independent implementations converge on the same `action_ref` derivation: SafeAgent, APS, SINT, Nobulex, and Mycelium Trails.
+- [microsoft/agent-governance-toolkit PR #2381](https://github.com/microsoft/agent-governance-toolkit/pull/2381) — Mycelium Trails community plugin (closed without merge). Implements the EvidenceAnchor SPI on Arbitrum One. `verify()` compares the evidence hash with the record on our server; it does not read the chain. `anchor()` does not work against the current server. Five independent implementations converge on the same `action_ref` derivation: SafeAgent, APS, SINT, Nobulex, and Mycelium Trails.
 
 - [chox-cell/Sentinel-Alpha — AGENT_TRUST_LOOP_REFERENCE.md](https://github.com/chox-cell/Sentinel-Alpha/blob/main/docs/17_growth/AGENT_TRUST_LOOP_REFERENCE.md) — Mycelium cited as layer 5 in the agent trust loop reference architecture.
 
