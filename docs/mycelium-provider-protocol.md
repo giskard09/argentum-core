@@ -40,7 +40,9 @@ Content-Type: application/json
 }
 ```
 
-The endpoint checks via the GitHub API that the folder exists in `argentum-core` with at least one file and records a pending request. It does not activate anything: we review each request against the merged PR and answer within 48 hours. To confirm that the request is yours, comment its `request_id` on your merged PR from the GitHub account that opened it; the id is not a secret. Until it is approved, the account keeps the default karma weight and the standard trail limits.
+The endpoint checks via the GitHub API that the folder exists in `argentum-core` with at least one file and records a pending request. It does not activate anything.
+
+To have the request reviewed, comment its `request_id` on the merged PR that added the folder, from the GitHub account that opened that PR (the id is not a secret). We answer within 48 hours of that comment. Without it the request is not approved. Until it is approved, the account keeps the default karma weight and the standard trail limits. Folders that we added ourselves on behalf of a third party cannot be claimed this way.
 
 **Response (`202 Accepted`):**
 
@@ -50,7 +52,7 @@ The endpoint checks via the GitHub API that the folder exists in `argentum-core`
   "request_id": "...",
   "agent_id": "your-agent-id",
   "conformance_path": "examples/conformance/your-folder",
-  "message": "Request recorded. The account does not change until it is reviewed and approved."
+  "message": "Request recorded, nothing activated yet. To have it reviewed, comment this request_id on the merged PR that added the folder, from the GitHub account that opened that PR."
 }
 ```
 

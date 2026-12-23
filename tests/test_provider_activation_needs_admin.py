@@ -89,7 +89,7 @@ def test_approval_activates_and_reports_what_external_trail_applies(env, monkeyp
     assert all(g["mycelium_trail_id"] for g in got) and r.json()["trail_limit"] == "unlimited"
     assert {g["karma_delta"] for g in got} == {r.json()["karma_weight"]} == {env.a.KARMA_PROVIDER_WEIGHT}
     assert {g["tier"] for g in got} == {r.json()["tier"]}
-    assert env.pending().json()["count"] == 0
+    assert env.pending().json()["total"] == 0
     assert env.admin(request_id=rid).status_code == 404
 
 
@@ -125,12 +125,21 @@ def test_listing_flags_other_accounts_with_the_same_folder_or_agent_id(env):
     assert [[x[f] for f in flags] for x in env.pending().json()["requests"]] == [[1, 1, 1], [1, 1, 1]]
 
 
+def test_a_full_list_neither_hides_a_request_nor_its_total(env):
+    for n in range(200): env.t.request_conformance(env.db, env.account(f"a{n}"), FOLDER)
+    rid = env.t.request_conformance(env.db, env.account("last"), OTHER)
+    full = env.pending().json()
+    assert (full["total"], full["returned"]) == (201, 200) and rid not in [x["request_id"] for x in full["requests"]]
+    one = env.c.get("/payg/conformance/requests", params={"request_id": rid}, headers=ADMIN).json()
+    assert one["total"] == 201 and [(x["request_id"], x["agent_id"]) for x in one["requests"]] == [(rid, "last")]
+
+
 def test_repeating_keeps_one_request_and_changing_folder_changes_its_id(env):
     key = env.account("agent-real")
     first, again = env.ask(key).json()["request_id"], env.ask(key).json()["request_id"]
-    assert first == again and env.pending().json()["count"] == 1
+    assert first == again and env.pending().json()["total"] == 1
     changed = env.ask(key, OTHER).json()["request_id"]
-    assert changed != first and env.pending().json()["count"] == 1
+    assert changed != first and env.pending().json()["total"] == 1
     assert env.admin(request_id=first).status_code == 404      # what was reviewed is no longer what is asked
     assert env.source(key) is None
 
@@ -138,7 +147,7 @@ def test_repeating_keeps_one_request_and_changing_folder_changes_its_id(env):
 def test_an_active_account_is_not_altered_by_a_new_request(env):
     key = env.account("agent-active"); env.admin(api_key=key, source=FOLDER)
     r = env.ask(key)
-    assert r.status_code == 200 and r.json()["status"] == "active" and env.pending().json()["count"] == 0
+    assert r.status_code == 200 and r.json()["status"] == "active" and env.pending().json()["total"] == 0
     r = env.ask(key, OTHER)
     assert r.status_code == 202 and env.source(key) == FOLDER
     assert env.trail(key, 1).json()["karma_delta"] == env.a.KARMA_PROVIDER_WEIGHT
@@ -148,14 +157,14 @@ def test_reject_discards_the_request_and_leaves_the_account(env):
     key = env.account("agent-active"); env.admin(api_key=key, source=FOLDER)
     rid = env.ask(key, OTHER).json()["request_id"]
     assert env.admin(request_id=rid, reject=True).status_code == 200
-    assert env.source(key) == FOLDER and env.pending().json()["count"] == 0
+    assert env.source(key) == FOLDER and env.pending().json()["total"] == 0
 
 
 def test_approval_checks_the_folder_again(env):
     key = env.account("agent-real"); rid = env.ask(key).json()["request_id"]
     env.folders.clear()
     assert env.admin(request_id=rid).status_code == 422
-    assert env.source(key) is None and env.pending().json()["count"] == 1
+    assert env.source(key) is None and env.pending().json()["total"] == 1
 
 
 def test_direct_admin_source_must_be_a_tier_or_an_existing_folder(env):
@@ -189,7 +198,7 @@ def test_unknown_account_or_request_is_404(env):
 def test_rotating_the_key_keeps_the_pending_request(env):
     key = env.account("agent-real"); rid = env.ask(key).json()["request_id"]
     new = env.t.rotate_payg_account(env.db, key)["api_key"]
-    assert env.pending().json()["count"] == 1
+    assert env.pending().json()["total"] == 1
     assert env.admin(request_id=rid).status_code == 200 and env.source(new) == FOLDER
 
 

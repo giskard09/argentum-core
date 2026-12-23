@@ -1029,10 +1029,18 @@ def request_conformance(db_path: str, api_key: str, folder: str) -> str:
         conn.close()
 
 
-def list_conformance_requests(db_path: str, limit: int = 200) -> list[dict]:
+def count_conformance_requests(db_path: str) -> int:
+    conn = _connect(db_path)
+    try:
+        return int(conn.execute("SELECT COUNT(*) FROM payg_conformance_requests").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def list_conformance_requests(db_path: str, limit: int = 200, request_id: Optional[str] = None) -> list[dict]:
     """Pending requests, oldest first, without api_keys. agent_id is what the account declared, not proven.
 
-    The three counts are about OTHER accounts; any of them above 0 means the request needs a closer look.
+    With request_id, only that one, however many are waiting. The three counts are about OTHER accounts; any of them above 0 means the request needs a closer look.
     """
     conn = _connect(db_path)
     try:
@@ -1045,8 +1053,8 @@ def list_conformance_requests(db_path: str, limit: int = 200) -> list[dict]:
             "(SELECT COUNT(*) FROM payg_accounts o WHERE o.api_key <> r.api_key "
             " AND o.agent_id = a.agent_id) AS others_same_agent_id "
             "FROM payg_conformance_requests r JOIN payg_accounts a ON a.api_key = r.api_key "
-            "ORDER BY r.requested_at, r.rowid LIMIT ?",
-            (limit,),
+            "WHERE (? IS NULL OR r.request_id = ?) ORDER BY r.requested_at, r.rowid LIMIT ?",
+            (request_id, request_id, limit),
         ).fetchall()
         return [dict(r) for r in rows]
     finally:

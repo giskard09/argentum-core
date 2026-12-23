@@ -1590,15 +1590,17 @@ class ConformanceRequest(BaseModel):
 
 
 @app.get("/payg/conformance/requests")
-def list_account_conformance_requests(request: Request):
-    """Admin — pending provider activation requests, oldest first. No api_keys.
+def list_account_conformance_requests(request: Request, request_id: Optional[str] = None):
+    """Admin — pending provider activation requests, oldest first, 200 at most; `total` is how many are waiting.
+    ?request_id= finds one regardless of how many there are. No api_keys.
 
-    agent_id is declared by whoever opened the account and proves nothing. Before approving, the author of the merged PR
-    confirms the request_id from their own GitHub account, as a comment on that PR.
+    agent_id is declared by whoever opened the account and proves nothing. Approve only if the merged PR that added the
+    folder has a comment with this request_id, written by the GitHub account that opened that PR, and the folder matches.
+    No comment, no approval. Folders we added ourselves on behalf of a third party cannot be claimed this way.
     """
     _require_admin(request)
-    rows = mycelium_trails.list_conformance_requests(TRAILS_DB)
-    return {"count": len(rows), "requests": rows}
+    rows = mycelium_trails.list_conformance_requests(TRAILS_DB, request_id=request_id)
+    return {"total": mycelium_trails.count_conformance_requests(TRAILS_DB), "returned": len(rows), "requests": rows}
 
 
 @app.post("/payg/account/conformance")
@@ -1788,7 +1790,8 @@ async def self_certify_provider(request: Request):
         "status": "pending",
         "request_id": request_id,
         **result,
-        "message": "Request recorded. The account does not change until it is reviewed and approved.",
+        "message": "Request recorded, nothing activated yet. To have it reviewed, comment this request_id on the merged PR "
+                   "that added the folder, from the GitHub account that opened that PR.",
     }, status_code=202)
 
 
