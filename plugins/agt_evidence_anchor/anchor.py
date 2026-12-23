@@ -17,8 +17,8 @@ An anchoring transaction cannot be changed once confirmed; the record read by ve
 
 What VERIFIED means, and what it does not
 -----------------------------------------
-VERIFIED: the server at base_url holds a record with this trail_id, agent_id and action_ref whose stored
-evidence hash equals yours. Nothing more. In particular it does NOT establish:
+VERIFIED: the server at base_url holds a record with this trail_id and agent_id (and action_ref, when the
+receipt has one) whose stored evidence hash equals yours. Nothing more. In particular it does NOT establish:
   - who wrote the record: the agent_id comes from the receipt and is not proof of authorship;
   - when: receipt.anchored_at and receipt.backend are not checked;
   - that action_ref derives from any preimage, or which service wrote the record;
