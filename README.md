@@ -178,9 +178,9 @@ POST /action/{action_id}/attest
 POST /action/{action_id}/report
 { "reporter_id": "your-id", "reason": "..." }
 
-# Confirm slash (genesis attestors only)
+# Confirm slash (genesis attestors only: X-Admin-Token header, or a sig_v=2 signature of confirmer_id)
 POST /action/{action_id}/slash
-{ "confirmer_id": "giskard-self" }
+{ "confirmer_id": "giskard-self", "signature": "...", "timestamp": 1782900000, "nonce": "...", "sig_v": 2 }
 
 # Get entity trace
 GET /entity/{entity_id}/trace

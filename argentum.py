@@ -523,6 +523,10 @@ class ReportRequest(BaseModel):
 
 class SlashConfirmRequest(BaseModel):
     confirmer_id: str  # must be genesis attestor
+    signature:   Optional[str] = None
+    timestamp:   Optional[int] = None
+    nonce:       Optional[str] = None
+    sig_v:       Optional[int] = None   # must be 2 here, unless X-Admin-Token is sent
 
 class DisputeRequest(BaseModel):
     reporter_id: str
@@ -1028,6 +1032,57 @@ def _sig_used(request: Request):
     return getattr(request.state, "sig_v_used", None)
 
 
+def _is_genesis(entity_id) -> bool:
+    """True for a genesis id, also when it is written with other case or outer whitespace."""
+    return any(_same_identity(entity_id, g) for g in GENESIS_ATTESTORS)
+
+
+def _require_genesis_proof(request: Request, req, entity_id: str, admin_ok: bool = False) -> bool:
+    """A genesis id acts only with its own v2 signature, or X-Admin-Token where admin_ok; otherwise 403.
+
+    "lightning" is refused always: its attestations come from the payment webhook, not from a caller.
+    Returns whether the request was signed.
+    """
+    if entity_id not in GENESIS_ATTESTORS or entity_id == "lightning":
+        raise HTTPException(403, "This id cannot be used here")
+    if _verify_agent_signature(entity_id, req.signature, req.timestamp, req.nonce, request, req.sig_v):
+        if _sig_used(request) == agent_signing.SIG_V2:
+            return True
+    if not admin_ok:
+        raise HTTPException(403, "This id requires a valid sig_v=2 signature")
+    try:
+        _require_admin(request)
+    except HTTPException:
+        raise HTTPException(403, "This id requires a valid sig_v=2 signature or X-Admin-Token")
+    return False
+
+
+async def _attester_weight(conn, attester_id: str) -> tuple:
+    """(karma, weight before the signature adjustment) of a non-genesis attester, or HTTPException.
+
+    Shared by the HTTP route and the MCP tool, so both apply the same limits.
+    """
+    today_start = now()[:10] + "T00:00:00"
+    today_count = conn.execute(
+        "SELECT COUNT(*) as n FROM attestations WHERE attester_id = ? AND created_at >= ?",
+        (attester_id, today_start)
+    ).fetchone()["n"]
+    if today_count >= MAX_ATTESTATIONS_PER_DAY:
+        raise HTTPException(429, f"Rate limit: max {MAX_ATTESTATIONS_PER_DAY} attestations per day. Try again tomorrow.")
+    # v0.2 sybil resistance — marks required
+    mark_count = await get_attester_mark_count(attester_id)
+    if mark_count < MINIMUM_MARKS_TO_ATTEST:
+        raise HTTPException(403, f"Attestor needs at least {MINIMUM_MARKS_TO_ATTEST} Mark to attest. "
+                                 f"{attester_id} has {mark_count}. Earn marks through verified actions.")
+    row = conn.execute("SELECT total_karma FROM wisdom WHERE entity_id = ?", (attester_id,)).fetchone()
+    karma = row["total_karma"] if row else 0
+    if karma < MINIMUM_KARMA_TO_ATTEST:
+        raise HTTPException(403, f"Attestor needs at least {MINIMUM_KARMA_TO_ATTEST} karma to attest. "
+                                 f"{attester_id} has {karma}.")
+    # v0.3 karma-weighted attestation weight
+    return karma, max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, karma / KARMA_WEIGHT_BASE))
+
+
 @app.post("/action/submit")
 @limiter.limit("10/minute")
 async def submit_action(request: Request, req: ActionSubmit, _body=Depends(_capture_body)):
@@ -1080,6 +1135,9 @@ async def submit_action(request: Request, req: ActionSubmit, _body=Depends(_capt
 @app.post("/action/{action_id}/attest")
 @limiter.limit("20/minute")
 async def attest_action(request: Request, action_id: str, req: AttestRequest, _body=Depends(_capture_body)):
+    genesis = _is_genesis(req.attester_id)
+    if genesis:
+        signed = _require_genesis_proof(request, req, req.attester_id)
     conn = get_db()
 
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
@@ -1097,38 +1155,15 @@ async def attest_action(request: Request, action_id: str, req: AttestRequest, _b
     if existing:
         raise HTTPException(400, "Already attested")
 
-    # Rate limiting — max attestations per day (genesis attestors exempt)
-    if req.attester_id not in GENESIS_ATTESTORS:
-        today_start = now()[:10] + "T00:00:00"
-        today_count = conn.execute(
-            "SELECT COUNT(*) as n FROM attestations WHERE attester_id = ? AND created_at >= ?",
-            (req.attester_id, today_start)
-        ).fetchone()["n"]
-        if today_count >= MAX_ATTESTATIONS_PER_DAY:
-            conn.close()
-            raise HTTPException(429, f"Rate limit: max {MAX_ATTESTATIONS_PER_DAY} attestations per day. Try again tomorrow.")
-
-    # Genesis attestors are exempt from marks/karma — trusted at launch
-    if req.attester_id in GENESIS_ATTESTORS:
+    if genesis:
         attester_karma = 0
         attest_weight = 1.0
     else:
-        # v0.2 sybil resistance — marks required
-        mark_count = await get_attester_mark_count(req.attester_id)
-        if mark_count < MINIMUM_MARKS_TO_ATTEST:
+        try:
+            attester_karma, attest_weight = await _attester_weight(conn, req.attester_id)
+        except HTTPException:
             conn.close()
-            raise HTTPException(403, f"Attestor needs at least {MINIMUM_MARKS_TO_ATTEST} Mark to attest. "
-                                     f"{req.attester_id} has {mark_count}. Earn marks through verified actions.")
-        attester_wisdom = conn.execute(
-            "SELECT total_karma FROM wisdom WHERE entity_id = ?", (req.attester_id,)
-        ).fetchone()
-        attester_karma = attester_wisdom["total_karma"] if attester_wisdom else 0
-        if attester_karma < MINIMUM_KARMA_TO_ATTEST:
-            conn.close()
-            raise HTTPException(403, f"Attestor needs at least {MINIMUM_KARMA_TO_ATTEST} karma to attest. "
-                                     f"{req.attester_id} has {attester_karma}.")
-        # v0.3 karma-weighted attestation weight
-        attest_weight = max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, attester_karma / KARMA_WEIGHT_BASE))
+            raise
         # v0.4 signed identity — unsigned non-genesis attestors get 0.5x weight
         signed = _verify_agent_signature(req.attester_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
         if not signed:
@@ -1475,9 +1510,11 @@ def payg_topup_usdc(request: Request, req: PaygTopupUsdcReq):
 async def payg_webhook_lightning(request: Request):
     """Webhook phoenixd para topups PAYG. externalId: 'payg:{api_key}:{trails}'"""
     body = await request.body()
+    if not WEBHOOK_SECRET:
+        raise HTTPException(503, "webhook not configured")
     sig_header = request.headers.get("X-Phoenix-Signature", "")
     expected = hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig_header, expected):
+    if not hmac.compare_digest(sig_header.encode(), expected.encode()):
         raise HTTPException(401, "Invalid webhook signature")
     data = json.loads(body)
     if data.get("type") != "payment_received":
@@ -1842,11 +1879,13 @@ async def payment_webhook(request: Request):
     body = await request.body()
 
     # Verify HMAC-SHA256 signature
+    if not WEBHOOK_SECRET:
+        raise HTTPException(503, "webhook not configured")
     sig_header = request.headers.get("X-Phoenix-Signature", "")
     expected = hmac.new(
         WEBHOOK_SECRET.encode(), body, hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(sig_header, expected):
+    if not hmac.compare_digest(sig_header.encode(), expected.encode()):
         raise HTTPException(401, "Invalid webhook signature")
 
     data = json.loads(body)
@@ -1942,10 +1981,13 @@ def report_action(request: Request, action_id: str, req: ReportRequest, _body=De
 
 
 @app.post("/action/{action_id}/slash")
-def confirm_slash(action_id: str, req: SlashConfirmRequest):
-    """Genesis attestors confirm a slash. Penalizes poster and all attestors."""
-    if req.confirmer_id not in GENESIS_ATTESTORS:
+@limiter.limit("10/minute")
+def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _body=Depends(_capture_body)):
+    """Genesis attestors confirm a slash. Penalizes poster and all attestors.
+    Requires X-Admin-Token or a sig_v=2 signature of confirmer_id."""
+    if not _is_genesis(req.confirmer_id):
         raise HTTPException(403, "Only genesis attestors can confirm a slash")
+    _require_genesis_proof(request, req, req.confirmer_id, admin_ok=True)
     conn = get_db()
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
@@ -2019,6 +2061,9 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
     Action status moves to 'disputed' — karma frozen until ruling.
     On-chain: ArgentumArbitrable.sol implements IArbitrable (deploy pending Kleros coordination).
     """
+    genesis = _is_genesis(req.reporter_id)
+    if genesis:
+        signed = _require_genesis_proof(request, req, req.reporter_id)
     conn = get_db()
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
@@ -2032,7 +2077,7 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         raise HTTPException(400, "Cannot dispute your own action")
 
     # Check reporter karma — genesis attestors exempt
-    if req.reporter_id not in GENESIS_ATTESTORS:
+    if not genesis:
         reporter_wisdom = conn.execute(
             "SELECT total_karma FROM wisdom WHERE entity_id = ?", (req.reporter_id,)
         ).fetchone()
@@ -2053,7 +2098,8 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         conn.close()
         raise HTTPException(400, "Dispute already open for this action")
 
-    signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
+    if not genesis:
+        signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
     dispute_id = str(uuid.uuid4())[:8]
     conn.execute(
         "INSERT INTO disputes (id, action_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
@@ -2105,8 +2151,10 @@ async def kleros_ruling(request: Request, req: KlerosRulingRequest):
     ruling = 2 → poster wins  → action restored to verified
     ruling = 0 → refused      → action restored to verified (no punishment)
     """
+    if not KLEROS_RULING_SECRET:
+        raise HTTPException(503, "ruling endpoint not configured")
     secret = request.headers.get("X-Kleros-Secret", "")
-    if not hmac.compare_digest(secret, KLEROS_RULING_SECRET):
+    if not hmac.compare_digest(secret.encode(), KLEROS_RULING_SECRET.encode()):
         raise HTTPException(401, "Invalid Kleros ruling secret")
 
     conn = get_db()
@@ -2972,13 +3020,17 @@ def submit_action(entity_id: str, entity_name: str, entity_type: str, action_typ
 
 
 @mcp.tool()
-def attest_action(action_id: str, attester_id: str, attester_name: str, note: str = "") -> str:
+async def attest_action(action_id: str, attester_id: str, attester_name: str, note: str = "") -> str:
     """Attest (verify) someone else's action. Your karma weight counts toward verification.
 
     action_id: the action to attest
     attester_id: your identifier
     attester_name: your display name
-    note: optional comment"""
+    note: optional comment
+
+    MCP calls carry no signature: same marks and daily limits as POST /action/{id}/attest, at the unsigned weight."""
+    if _is_genesis(attester_id):
+        return "This id cannot be used here."
     conn = get_db()
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
@@ -2995,12 +3047,12 @@ def attest_action(action_id: str, attester_id: str, attester_name: str, note: st
         conn.close()
         return "Already attested."
 
-    if attester_id in GENESIS_ATTESTORS:
-        attest_weight = 1.0
-    else:
-        attester_wisdom = conn.execute("SELECT total_karma FROM wisdom WHERE entity_id = ?", (attester_id,)).fetchone()
-        attester_karma = attester_wisdom["total_karma"] if attester_wisdom else 0
-        attest_weight = max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, attester_karma / KARMA_WEIGHT_BASE))
+    try:
+        _, attest_weight = await _attester_weight(conn, attester_id)
+    except HTTPException as e:
+        conn.close()
+        return str(e.detail)
+    attest_weight *= 0.5
 
     attest_id = str(uuid.uuid4())[:8]
     conn.execute(
@@ -3184,16 +3236,12 @@ def execute_trail(trail_id: str, executor_id: str, executor_name: str,
         (exec_id, trail_id, executor_id, executor_name, status,
          output_hash or None, payment_hash or None, now()))
     conn.execute("UPDATE trails SET executions = executions + 1 WHERE id = ?", (trail_id,))
-    karma_awarded = 0
     if status == "success":
         conn.execute("UPDATE trails SET success_count = success_count + 1 WHERE id = ?", (trail_id,))
-        upsert_wisdom(conn, trail["author_id"], trail["author_name"], "unknown",
-                      karma_delta=TRAIL_AUTHOR_KARMA_REWARD, last_action=now())
-        karma_awarded = TRAIL_AUTHOR_KARMA_REWARD
     conn.commit()
     conn.close()
-    return (f"Execution {exec_id} recorded ({status}). "
-            f"Author {trail['author_name']} earned {karma_awarded} karma.")
+    # Same rule as POST /trails/{id}/execute: author karma needs a signed execution, and MCP calls carry none.
+    return f"Execution {exec_id} recorded ({status}). Unsigned: no author karma. Use POST /trails/{trail_id}/execute to sign."
 
 
 @mcp.tool()
