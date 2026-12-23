@@ -1060,15 +1060,8 @@ def _require_genesis_proof(request: Request, req, entity_id: str, admin_ok: bool
 async def _attester_weight(conn, attester_id: str) -> tuple:
     """(karma, weight before the signature adjustment) of a non-genesis attester, or HTTPException.
 
-    Shared by the HTTP route and the MCP tool, so both apply the same limits.
+    Shared by the HTTP route and the MCP tool, so both apply the same rules.
     """
-    today_start = now()[:10] + "T00:00:00"
-    today_count = conn.execute(
-        "SELECT COUNT(*) as n FROM attestations WHERE attester_id = ? AND created_at >= ?",
-        (attester_id, today_start)
-    ).fetchone()["n"]
-    if today_count >= MAX_ATTESTATIONS_PER_DAY:
-        raise HTTPException(429, f"Rate limit: max {MAX_ATTESTATIONS_PER_DAY} attestations per day. Try again tomorrow.")
     # v0.2 sybil resistance — marks required
     mark_count = await get_attester_mark_count(attester_id)
     if mark_count < MINIMUM_MARKS_TO_ATTEST:
@@ -1081,6 +1074,54 @@ async def _attester_weight(conn, attester_id: str) -> tuple:
                                  f"{attester_id} has {karma}.")
     # v0.3 karma-weighted attestation weight
     return karma, max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, karma / KARMA_WEIGHT_BASE))
+
+
+def _record_attestation(conn, action_id: str, attester_id: str, attester_name: str, note, weight: float,
+                        daily_limit: bool) -> tuple:
+    """Checks and writes one attestation in a single write transaction: (action, attest_id, total weight, count, verified_now).
+
+    Nothing is awaited in here, and BEGIN IMMEDIATE holds off the other server thread, so two simultaneous
+    requests cannot both pass the checks. Raises HTTPException, with nothing written, when a check fails.
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
+        if not action:
+            raise HTTPException(404, "Action not found")
+        if action["status"] == "verified":
+            raise HTTPException(400, "Action already verified")
+        if action["entity_id"] == attester_id:
+            raise HTTPException(400, "Cannot attest your own action")
+        if conn.execute("SELECT id FROM attestations WHERE action_id = ? AND attester_id = ?",
+                        (action_id, attester_id)).fetchone():
+            raise HTTPException(400, "Already attested")
+        if daily_limit:
+            today_count = conn.execute(
+                "SELECT COUNT(*) as n FROM attestations WHERE attester_id = ? AND created_at >= ?",
+                (attester_id, now()[:10] + "T00:00:00")).fetchone()["n"]
+            if today_count >= MAX_ATTESTATIONS_PER_DAY:
+                raise HTTPException(429, f"Rate limit: max {MAX_ATTESTATIONS_PER_DAY} attestations per day. Try again tomorrow.")
+        attest_id = str(uuid.uuid4())[:8]
+        conn.execute(
+            "INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at, weight) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (attest_id, action_id, attester_id, attester_name, note, now(), weight))
+        row = conn.execute("SELECT COALESCE(SUM(weight), 0) as w, COUNT(*) as n FROM attestations WHERE action_id = ?",
+                           (action_id,)).fetchone()
+        verified_now = False
+        if row["w"] >= WEIGHT_THRESHOLD:
+            verified_at = now()
+            conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?", (verified_at, action_id))
+            upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
+                          karma_delta=action["karma_value"], action=True, last_action=verified_at)
+            verified_now = True
+        upsert_wisdom(conn, attester_id, attester_name, "unknown",
+                      karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return action, attest_id, row["w"], row["n"], verified_now
 
 
 @app.post("/action/submit")
@@ -1169,33 +1210,11 @@ async def attest_action(request: Request, action_id: str, req: AttestRequest, _b
         if not signed:
             attest_weight = attest_weight * 0.5
 
-    attest_id = str(uuid.uuid4())[:8]
-    conn.execute("""
-    INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at, weight)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (attest_id, action_id, req.attester_id, req.attester_name, req.note, now(), attest_weight))
-
-    total_weight = conn.execute(
-        "SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (action_id,)
-    ).fetchone()["w"]
-    count = conn.execute(
-        "SELECT COUNT(*) as n FROM attestations WHERE action_id = ?", (action_id,)
-    ).fetchone()["n"]
-
-    verified_now = False
-    if total_weight >= WEIGHT_THRESHOLD:
-        verified_at = now()
-        conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?",
-                     (verified_at, action_id))
-        upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
-                      karma_delta=action["karma_value"], action=True, last_action=verified_at)
-        verified_now = True
-
-    upsert_wisdom(conn, req.attester_id, req.attester_name, "unknown",
-                  karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
-
-    conn.commit()
-    conn.close()
+    try:
+        action, attest_id, total_weight, count, verified_now = _record_attestation(
+            conn, action_id, req.attester_id, req.attester_name, req.note, attest_weight, daily_limit=not genesis)
+    finally:
+        conn.close()
 
     if verified_now:
         await store_in_memory(
@@ -3049,30 +3068,13 @@ async def attest_action(action_id: str, attester_id: str, attester_name: str, no
 
     try:
         _, attest_weight = await _attester_weight(conn, attester_id)
+        attest_weight *= 0.5
+        _, _, total_weight, _, verified_now = _record_attestation(
+            conn, action_id, attester_id, attester_name, note or None, attest_weight, daily_limit=True)
     except HTTPException as e:
-        conn.close()
         return str(e.detail)
-    attest_weight *= 0.5
-
-    attest_id = str(uuid.uuid4())[:8]
-    conn.execute(
-        "INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at, weight) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (attest_id, action_id, attester_id, attester_name, note or None, now(), attest_weight))
-
-    total_weight = conn.execute("SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (action_id,)).fetchone()["w"]
-
-    verified_now = False
-    if total_weight >= WEIGHT_THRESHOLD:
-        conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?", (now(), action_id))
-        upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
-                      karma_delta=action["karma_value"], action=True, last_action=now())
-        verified_now = True
-
-    upsert_wisdom(conn, attester_id, attester_name, "unknown",
-                  karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
-    conn.commit()
-    conn.close()
-
+    finally:
+        conn.close()
     status = "VERIFIED" if verified_now else f"weight {round(total_weight, 2)}/{WEIGHT_THRESHOLD}"
     return f"Attested (weight {round(attest_weight, 2)}). Action status: {status}. You earned {ACTION_TYPES['WITNESS']['karma']} witness karma."
 

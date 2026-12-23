@@ -389,6 +389,45 @@ def test_the_daily_limit_is_shared_by_http_and_mcp(env):
     assert env.attestations(aid) == []
 
 
+@pytest.mark.parametrize("over", ["http", "mcp"])
+def test_simultaneous_attestations_count_once(env, monkeypatch, over):
+    """All the requests pass the first checks before any of them writes."""
+    import httpx
+    aid = env.action()
+
+    async def slow_marks(agent):
+        await asyncio.sleep(0.05)
+        return 1
+
+    monkeypatch.setattr(env.a, "get_attester_mark_count", slow_marks)
+    args = {"attester_id": "friend", "attester_name": "x"}
+
+    async def burst():
+        if over == "mcp":
+            return await asyncio.gather(*[env.a.mcp.call_tool("attest_action", {"action_id": aid, **args}) for _ in range(9)])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=env.a.app), base_url="http://t") as c:
+            return await asyncio.gather(*[c.post(f"/action/{aid}/attest", json=args) for _ in range(9)])
+
+    asyncio.run(burst())
+    assert len(env.attestations(aid)) == 1 and env.status(aid) == "pending" and env.karma("worker") == 0
+
+
+def test_the_daily_limit_holds_for_simultaneous_requests(env, monkeypatch):
+    async def slow_marks(agent):
+        await asyncio.sleep(0.05)
+        return 1
+
+    monkeypatch.setattr(env.a, "get_attester_mark_count", slow_marks)
+    ids = [env.action() for _ in range(9)]
+
+    async def burst():
+        await asyncio.gather(*[env.a.mcp.call_tool("attest_action", {
+            "action_id": i, "attester_id": "friend", "attester_name": "x"}) for i in ids])
+
+    asyncio.run(burst())
+    assert sum(len(env.attestations(i)) for i in ids) == env.a.MAX_ATTESTATIONS_PER_DAY
+
+
 def test_a_lightning_payment_still_attests(env):
     import hmac
     import json
