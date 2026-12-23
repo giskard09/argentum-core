@@ -637,6 +637,32 @@ def upsert_wisdom(conn, entity_id, entity_name, entity_type, karma_delta=0.0, ac
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (entity_id, entity_name, entity_type, int(delta), delta, 1 if action else 0, 1 if attestation else 0, last_action))
 
+
+def _take_karma(conn, entity_id: str, amount: float, action: bool = False) -> None:
+    """Takes karma from both columns: upsert_wisdom rebuilds total_karma from total_karma_real."""
+    conn.execute(
+        "UPDATE wisdom SET total_karma = CAST(MAX(0, COALESCE(total_karma_real, total_karma) - ?) AS INTEGER), "
+        "total_karma_real = MAX(0, COALESCE(total_karma_real, total_karma) - ?), "
+        "verified_actions = MAX(0, verified_actions - ?) WHERE entity_id = ?",
+        (amount, amount, 1 if action else 0, entity_id))
+
+
+def _slash_action(conn, action) -> tuple:
+    """Marks the action slashed and takes back what it gave: (karma lost by the poster, attesters penalized).
+
+    The poster only earned karma if the action was verified at some point (verified_at is set)."""
+    lost = action["karma_value"] if action["verified_at"] else 0
+    if lost:
+        _take_karma(conn, action["entity_id"], lost, action=True)
+    ids = [r["attester_id"] for r in conn.execute(
+        "SELECT attester_id FROM attestations WHERE action_id = ?", (action["id"],)).fetchall()]
+    ids = [i for i in ids if i not in GENESIS_ATTESTORS]
+    for i in ids:
+        _take_karma(conn, i, ACTION_TYPES["WITNESS"]["karma"])
+    conn.execute("UPDATE actions SET status = 'slashed' WHERE id = ?", (action["id"],))
+    return lost, len(ids)
+
+
 # ── ROUTES ──────────────────────────────────────────────────────────────────
 
 _ROOT_JSON = {
@@ -1077,7 +1103,7 @@ async def _attester_weight(conn, attester_id: str) -> tuple:
 
 
 def _record_attestation(conn, action_id: str, attester_id: str, attester_name: str, note, weight: float,
-                        daily_limit: bool) -> tuple:
+                        daily_limit: bool, witness_karma: bool = True) -> tuple:
     """Checks and writes one attestation in a single write transaction: (action, attest_id, total weight, count, verified_now).
 
     Nothing is awaited in here, and BEGIN IMMEDIATE holds off the other server thread, so two simultaneous
@@ -1115,8 +1141,9 @@ def _record_attestation(conn, action_id: str, attester_id: str, attester_name: s
             upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
                           karma_delta=action["karma_value"], action=True, last_action=verified_at)
             verified_now = True
-        upsert_wisdom(conn, attester_id, attester_name, "unknown",
-                      karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
+        if witness_karma:
+            upsert_wisdom(conn, attester_id, attester_name, "unknown",
+                          karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -1594,8 +1621,15 @@ def payg_balance(api_key: str):
 @app.post("/payg/account")
 @limiter.limit("5/minute")
 def create_payg_account(request: Request, agent_id: str):
-    """Crea una cuenta PAYG (tier free, 0 créditos). Devuelve api_key."""
-    api_key = mycelium_trails.create_payg_account(TRAILS_DB, agent_id)
+    """Crea una cuenta PAYG (tier free, 0 créditos). Devuelve api_key. Una sola cuenta por agent_id."""
+    agent_id = agent_id.strip()
+    if not agent_id:
+        raise HTTPException(422, "agent_id required")
+    if _is_genesis(agent_id):
+        raise HTTPException(403, "This id cannot be used here")
+    api_key = mycelium_trails.create_new_payg_account(TRAILS_DB, agent_id)
+    if api_key is None:
+        raise HTTPException(409, "agent_id already has an account; if its api_key was lost, ask the operator to rotate it")
     return {"api_key": api_key, "agent_id": agent_id, "tier": "free", "credit_trails": 0}
 
 
@@ -1930,35 +1964,15 @@ async def payment_webhook(request: Request):
         conn.close()
         if action and action["status"] == "pending":
             # Auto-attest from the Lightning payment (counts as one attestation from "lightning")
+            conn = get_db()
             try:
-                conn = get_db()
-                existing = conn.execute(
-                    "SELECT id FROM attestations WHERE action_id = ? AND attester_id = ?",
-                    (action_id, "lightning")
-                ).fetchone()
-                if not existing:
-                    attest_id = str(uuid.uuid4())[:8]
-                    conn.execute("""
-                    INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """, (attest_id, action_id, "lightning", "Lightning Network",
-                          f"Staked {amount_sat} sats — hash {payment_hash[:16]}…", now()))
-
-                    count = conn.execute(
-                        "SELECT COUNT(*) as n FROM attestations WHERE action_id = ?", (action_id,)
-                    ).fetchone()["n"]
-
-                    if count >= ATTESTATIONS_NEEDED:
-                        verified_at = now()
-                        conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?",
-                                     (verified_at, action_id))
-                        upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
-                                      karma_delta=action["karma_value"], action=True, last_action=verified_at)
-
-                    conn.commit()
+                _record_attestation(conn, action_id, "lightning", "Lightning Network",
+                                    f"Staked {amount_sat} sats — hash {payment_hash[:16]}…", 1.0,
+                                    daily_limit=False, witness_karma=False)
+            except HTTPException:
+                pass   # already attested by an earlier delivery, or no longer pending
+            finally:
                 conn.close()
-            except Exception as e:
-                pass
 
     return {"status": "ok", "amount_sat": amount_sat, "external_id": external_id}
 
@@ -2008,6 +2022,7 @@ def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _b
         raise HTTPException(403, "Only genesis attestors can confirm a slash")
     _require_genesis_proof(request, req, req.confirmer_id, admin_ok=True)
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         conn.close()
@@ -2015,6 +2030,9 @@ def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _b
     if action["status"] == "slashed":
         conn.close()
         raise HTTPException(400, "Already slashed")
+    if action["status"] == "disputed":
+        conn.close()
+        raise HTTPException(400, "Action is under dispute; it is resolved by the ruling")
     open_report = conn.execute(
         "SELECT id FROM reports WHERE action_id = ? AND status = 'open'", (action_id,)
     ).fetchone()
@@ -2022,24 +2040,7 @@ def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _b
         conn.close()
         raise HTTPException(400, "No open report for this action")
 
-    # Slash poster — lose karma_value
-    slash_amount = action["karma_value"]
-    conn.execute(
-        "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?), verified_actions = MAX(0, verified_actions - 1) WHERE entity_id = ?",
-        (slash_amount, action["entity_id"])
-    )
-    # Slash each attestor — lose WITNESS karma (5)
-    attestors = conn.execute(
-        "SELECT attester_id FROM attestations WHERE action_id = ?", (action_id,)
-    ).fetchall()
-    for att in attestors:
-        if att["attester_id"] not in GENESIS_ATTESTORS:
-            conn.execute(
-                "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?) WHERE entity_id = ?",
-                (ACTION_TYPES["WITNESS"]["karma"], att["attester_id"])
-            )
-    # Mark action as slashed and close report
-    conn.execute("UPDATE actions SET status = 'slashed' WHERE id = ?", (action_id,))
+    slash_amount, n_attestors = _slash_action(conn, action)
     conn.execute(
         "UPDATE reports SET status = 'confirmed', resolved_at = ? WHERE action_id = ? AND status = 'open'",
         (now(), action_id)
@@ -2050,8 +2051,8 @@ def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _b
         "action_id":     action_id,
         "status":        "slashed",
         "poster_slash":  slash_amount,
-        "attestors_slashed": len(attestors),
-        "message":       f"Action slashed. Poster lost {slash_amount} karma. {len(attestors)} attestor(s) lost {ACTION_TYPES['WITNESS']['karma']} karma each."
+        "attestors_slashed": n_attestors,
+        "message":       f"Action slashed. Poster lost {slash_amount} karma. {n_attestors} attestor(s) lost {ACTION_TYPES['WITNESS']['karma']} karma each."
     }
 
 
@@ -2076,14 +2077,19 @@ def list_reports(status: Optional[str] = None):
 async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _body=Depends(_capture_body)):
     """
     Escalate a verified action to Kleros for decentralized arbitration.
-    Requires reporter karma >= MINIMUM_KARMA_TO_DISPUTE (10).
+    Requires a sig_v=2 signature of reporter_id and karma >= MINIMUM_KARMA_TO_DISPUTE (10).
     Action status moves to 'disputed' — karma frozen until ruling.
     On-chain: ArgentumArbitrable.sol implements IArbitrable (deploy pending Kleros coordination).
     """
     genesis = _is_genesis(req.reporter_id)
     if genesis:
         signed = _require_genesis_proof(request, req, req.reporter_id)
+    else:
+        signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
+        if not signed or _sig_used(request) != agent_signing.SIG_V2:
+            raise HTTPException(403, "Opening a dispute requires a valid sig_v=2 signature of reporter_id")
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         conn.close()
@@ -2117,8 +2123,6 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         conn.close()
         raise HTTPException(400, "Dispute already open for this action")
 
-    if not genesis:
-        signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
     dispute_id = str(uuid.uuid4())[:8]
     conn.execute(
         "INSERT INTO disputes (id, action_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
@@ -2142,7 +2146,7 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         "sig_v":       _sig_used(request),
         "message":     "Dispute opened. Action frozen pending Kleros ruling.",
         "kleros_note": "ArgentumArbitrable.sol (IArbitrable) — deploy pending Kleros coordination.",
-        "rulings":     {"1": "slash poster + attestors", "2": "clear — action restored to verified", "0": "refused — action restored"}
+        "rulings":     {"1": "slash poster + attestors", "2": "clear — action returns to its previous status", "0": "refused — action restored"}
     }
 
 
@@ -2167,8 +2171,8 @@ async def kleros_ruling(request: Request, req: KlerosRulingRequest):
     In development: call directly with X-Kleros-Secret header.
 
     ruling = 1 → reporter wins → slash poster + attestors
-    ruling = 2 → poster wins  → action restored to verified
-    ruling = 0 → refused      → action restored to verified (no punishment)
+    ruling = 2 → poster wins  → action returns to its previous status, verified or pending
+    ruling = 0 → refused      → same (no punishment)
     """
     if not KLEROS_RULING_SECRET:
         raise HTTPException(503, "ruling endpoint not configured")
@@ -2177,6 +2181,7 @@ async def kleros_ruling(request: Request, req: KlerosRulingRequest):
         raise HTTPException(401, "Invalid Kleros ruling secret")
 
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (req.action_id,)).fetchone()
     if not action:
         conn.close()
@@ -2197,38 +2202,24 @@ async def kleros_ruling(request: Request, req: KlerosRulingRequest):
 
     if req.ruling == 1:
         # Reporter wins — slash poster and attestors
-        slash_amount = action["karma_value"]
-        conn.execute(
-            "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?), verified_actions = MAX(0, verified_actions - 1) WHERE entity_id = ?",
-            (slash_amount, action["entity_id"])
-        )
-        attestors = conn.execute(
-            "SELECT attester_id FROM attestations WHERE action_id = ?", (req.action_id,)
-        ).fetchall()
-        for att in attestors:
-            if att["attester_id"] not in GENESIS_ATTESTORS:
-                conn.execute(
-                    "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?) WHERE entity_id = ?",
-                    (ACTION_TYPES["WITNESS"]["karma"], att["attester_id"])
-                )
-        conn.execute("UPDATE actions SET status = 'slashed' WHERE id = ?", (req.action_id,))
+        slash_amount, n_attestors = _slash_action(conn, action)
         conn.execute(
             "UPDATE disputes SET status = 'ruled_slash', ruling = 1, resolved_at = ? WHERE id = ?",
             (resolved_at, dispute["id"])
         )
-        result_msg    = f"Kleros ruled: slash. Poster lost {slash_amount} karma. {len(attestors)} attestor(s) penalized."
+        result_msg    = f"Kleros ruled: slash. Poster lost {slash_amount} karma. {n_attestors} attestor(s) penalized."
         result_status = "slashed"
 
     else:
         # ruling == 2 (poster wins) or 0 (refused) — restore action
-        conn.execute("UPDATE actions SET status = 'verified' WHERE id = ?", (req.action_id,))
+        result_status = "verified" if action["verified_at"] else "pending"
+        conn.execute("UPDATE actions SET status = ? WHERE id = ?", (result_status, req.action_id))
         dispute_outcome = "ruled_clear" if req.ruling == 2 else "ruled_refused"
         conn.execute(
             "UPDATE disputes SET status = ?, ruling = ?, resolved_at = ? WHERE id = ?",
             (dispute_outcome, req.ruling, resolved_at, dispute["id"])
         )
-        result_msg    = "Kleros ruled: action cleared. Status restored to verified."
-        result_status = "verified"
+        result_msg    = f"Kleros ruled: action cleared. Status restored to {result_status}."
 
     conn.commit()
     conn.close()
@@ -3341,7 +3332,8 @@ async def external_trail(request: Request):
     # salta el bloque entero diario+mensual en record_trail)
     is_verified_provider = bool(conformance_source)
 
-    mycelium_trails.record_external_nonce(TRAILS_DB, action_ref, agent_id)
+    if not mycelium_trails.record_external_nonce(TRAILS_DB, action_ref, agent_id):
+        return JSONResponse({"error": "action_ref already processed"}, status_code=409)
 
     trail_id = mycelium_trails.record_trail(
         TRAILS_DB,
@@ -3353,6 +3345,9 @@ async def external_trail(request: Request):
         rate_limit_cap=0 if is_verified_provider else mycelium_trails.RATE_LIMIT_DEFAULT,
         skip_monthly_limit=is_verified_provider,
     )
+    if trail_id is None:   # over the free limits: nothing recorded, so no karma either
+        mycelium_trails.release_external_nonce(TRAILS_DB, action_ref)
+        return JSONResponse({"error": "rate limit exceeded"}, status_code=429)
     if trail_id:
         _conn = mycelium_trails._connect(TRAILS_DB)
         _conn.execute("UPDATE trails SET action_ref = ? WHERE trail_id = ?", (action_ref, trail_id))
@@ -3378,7 +3373,29 @@ async def external_trail(request: Request):
     }, status_code=201)
 
 
+# Anchors per UTC day for requests without a paid or approved api_key: the operator pays their gas.
+ANCHORS_PER_DAY            = int(os.environ.get("ANCHORS_PER_DAY", "300"))
+ANCHORS_PER_DAY_PER_CLIENT = int(os.environ.get("ANCHORS_PER_DAY_PER_CLIENT", "100"))
+_anchor_quota_warned: set = set()
+
+
+def _warn_anchor_quota() -> None:
+    """One notice a day to the operator, off the request thread."""
+    day = now()[:10]
+    if day in _anchor_quota_warned:
+        return
+    _anchor_quota_warned.clear()
+    _anchor_quota_warned.add(day)
+    print(f"[anchor-quota] daily total of {ANCHORS_PER_DAY} reached", flush=True)
+    if _SMTP_OK:
+        _threading.Thread(target=_smtp.send_email, daemon=True, args=(
+            _smtp.ADMIN_ADDR, "[Mycelium] Tope diario de anclajes alcanzado",
+            f"{ANCHORS_PER_DAY} anclajes sin api_key hoy (UTC). Los siguientes reciben 429 hasta mañana.",
+            f"<p>{ANCHORS_PER_DAY} anclajes sin api_key hoy (UTC). Los siguientes reciben 429 hasta mañana.</p>")).start()
+
+
 @app.post("/nexus/trail")
+@limiter.limit("60/minute")
 async def nexus_trail(request: Request):
     """Registra un trail desde un receipt externo NEXUS.
 
@@ -3530,11 +3547,20 @@ async def nexus_trail(request: Request):
                 status_code=400,
             )
 
-    # Consume PAYG credit before hitting Free monthly limit
-    payg_account = mycelium_trails.get_payg_account_by_agent(TRAILS_DB, agent_id)
+    # Credit is spent by whoever holds the account's api_key, never by naming its agent_id
+    payg_account = mycelium_trails.get_payg_account(TRAILS_DB, billing_api_key) if billing_api_key else None
     payg_consumed = False
     if payg_account:
         payg_consumed = mycelium_trails.consume_payg_credit(TRAILS_DB, payg_account["api_key"])
+    if _ARB_PAY_OK and not payg_consumed and not (payg_account and payg_account.get("conformance_source")):
+        full = mycelium_trails.take_anchor_quota(TRAILS_DB, _rate_limit_key(request),
+                                                 ANCHORS_PER_DAY, ANCHORS_PER_DAY_PER_CLIENT)
+        if full:
+            if full == "total":
+                _warn_anchor_quota()
+            return JSONResponse({"error": "daily_anchor_limit_exceeded", "scope": full,
+                                 "retry": "after 00:00 UTC, or send the api_key of an account with credit"},
+                                status_code=429)
 
     trail_id = mycelium_trails.record_trail(
         TRAILS_DB,

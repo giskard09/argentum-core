@@ -124,6 +124,16 @@ _DDL_CONFORMANCE_REQUESTS = """
     )
 """
 
+# Anchors requested today without an approved or paid api_key: one row per client and one, client='*', for everyone.
+_DDL_ANCHOR_QUOTA = """
+    CREATE TABLE IF NOT EXISTS anchor_quota (
+        day     TEXT NOT NULL,
+        client  TEXT NOT NULL,
+        used    INTEGER NOT NULL,
+        PRIMARY KEY (day, client)
+    )
+"""
+
 _DDL_MIGRATIONS = [
     "ALTER TABLE trails ADD COLUMN scope TEXT",
     "ALTER TABLE trails ADD COLUMN delegation_ref TEXT",
@@ -169,6 +179,7 @@ def init_db(db_path: str) -> None:
         conn.execute(_DDL_EXTERNAL_NONCES)
         conn.execute(_DDL_BILLING)
         conn.execute(_DDL_CONFORMANCE_REQUESTS)
+        conn.execute(_DDL_ANCHOR_QUOTA)
         for stmt in _DDL_MIGRATIONS:
             try:
                 conn.execute(stmt)
@@ -755,6 +766,24 @@ def get_payg_account(db_path: str, api_key: str) -> Optional[dict]:
         conn.close()
 
 
+def create_new_payg_account(db_path: str, agent_id: str) -> Optional[str]:
+    """Crea la cuenta solo si ese agent_id no tiene ninguna (sin distinguir mayúsculas ni espacios). None si ya existe."""
+    wanted = agent_id.strip().casefold()
+    api_key, ts = uuid.uuid4().hex, int(time.time())
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        taken = any(r[0].strip().casefold() == wanted for r in conn.execute("SELECT agent_id FROM payg_accounts"))
+        if not taken:
+            conn.execute(
+                "INSERT INTO payg_accounts (api_key, agent_id, tier, credit_trails, created_at, updated_at) "
+                "VALUES (?, ?, 'free', 0, ?, ?)", (api_key, agent_id.strip(), ts, ts))
+        conn.execute("COMMIT")
+        return None if taken else api_key
+    finally:
+        conn.close()
+
+
 def create_payg_account(db_path: str, agent_id: str) -> str:
     api_key = uuid.uuid4().hex
     ts = int(time.time())
@@ -980,14 +1009,45 @@ def has_external_nonce(db_path: str, action_ref: str) -> bool:
         conn.close()
 
 
-def record_external_nonce(db_path: str, action_ref: str, agent_id: str) -> None:
-    """Registra action_ref como nonce consumido. Llama solo si has_external_nonce es False."""
+def record_external_nonce(db_path: str, action_ref: str, agent_id: str) -> bool:
+    """Registra action_ref como nonce consumido. True solo para quien lo registró primero."""
     conn = _connect(db_path)
     try:
-        conn.execute(
+        return conn.execute(
             "INSERT OR IGNORE INTO external_trail_nonces (action_ref, agent_id, created_at) VALUES (?, ?, ?)",
             (action_ref, agent_id, int(time.time())),
-        )
+        ).rowcount > 0
+    finally:
+        conn.close()
+
+
+def release_external_nonce(db_path: str, action_ref: str) -> None:
+    """Libera un nonce cuyo trail no se llegó a grabar, para que el caller pueda reintentar."""
+    conn = _connect(db_path)
+    try:
+        conn.execute("DELETE FROM external_trail_nonces WHERE action_ref = ?", (action_ref,))
+    finally:
+        conn.close()
+
+
+def take_anchor_quota(db_path: str, client: str, cap: int, client_cap: int, now: Optional[int] = None) -> Optional[str]:
+    """Counts one anchor against today's (UTC) quotas. None if there was room; otherwise nothing is
+    counted and the exhausted quota is returned: "client" or "total". `client` is stored hashed."""
+    ts = int(now if now is not None else time.time())
+    day = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%d")
+    who = hashlib.sha256(f"{day}|{client}".encode()).hexdigest()[:32]
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        used = dict(conn.execute("SELECT client, used FROM anchor_quota WHERE day = ? AND client IN (?, '*')", (day, who)).fetchall())
+        full = "client" if used.get(who, 0) >= client_cap else "total" if used.get("*", 0) >= cap else None
+        if full is None:
+            conn.execute("DELETE FROM anchor_quota WHERE day < ?", (day,))
+            for c in (who, "*"):
+                conn.execute("INSERT INTO anchor_quota (day, client, used) VALUES (?, ?, 1) "
+                             "ON CONFLICT(day, client) DO UPDATE SET used = used + 1", (day, c))
+        conn.execute("COMMIT")
+        return full
     finally:
         conn.close()
 

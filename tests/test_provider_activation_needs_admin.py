@@ -75,9 +75,9 @@ def test_a_request_does_not_activate_the_account(env):
 def test_a_pending_account_gets_default_weight_and_normal_limits(env, monkeypatch):
     monkeypatch.setattr(env.t, "RATE_LIMIT_DEFAULT", 2)
     key = env.account("agent-real"); env.ask(key)
-    got = [env.trail(key, n).json() for n in range(3)]
-    assert {g["karma_delta"] for g in got} == {env.a.KARMA_DEFAULT_WEIGHT}
-    assert [bool(g["mycelium_trail_id"]) for g in got] == [True, True, False]
+    got = [env.trail(key, n) for n in range(3)]
+    assert [g.status_code for g in got] == [201, 201, 429]
+    assert {g.json()["karma_delta"] for g in got[:2]} == {env.a.KARMA_DEFAULT_WEIGHT}
 
 
 def test_approval_activates_and_reports_what_external_trail_applies(env, monkeypatch):

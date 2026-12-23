@@ -40,7 +40,8 @@ class Env:
     def action(self, owner="worker", status="pending"):
         aid = uuid.uuid4().hex[:8]
         self.sql("INSERT INTO actions (id, entity_id, entity_name, entity_type, action_type, description, karma_value, "
-                 "created_at, status) VALUES (?,?,?,'agent','HELP','d',10,?,?)", aid, owner, owner, self.a.now(), status)
+                 "created_at, status, verified_at) VALUES (?,?,?,'agent','HELP','d',10,?,?,?)", aid, owner, owner,
+                 self.a.now(), status, self.a.now() if status == "verified" else None)
         return aid
 
     def report(self, aid):
@@ -54,6 +55,10 @@ class Env:
     def karma(self, who):
         r = self.sql("SELECT total_karma FROM wisdom WHERE entity_id=?", who)
         return r[0]["total_karma"] if r else 0
+
+    def give(self, who, karma, actions=0):
+        self.sql("INSERT INTO wisdom (entity_id, entity_name, entity_type, total_karma, total_karma_real, verified_actions) "
+                 "VALUES (?,?,'agent',?,?,?)", who, who, karma, karma, actions)
 
     def attestations(self, aid):
         return self.sql("SELECT attester_id, weight FROM attestations WHERE action_id=?", aid)
@@ -134,7 +139,9 @@ def slash(env):
 def dispute(env):
     aid = env.action(status="verified")
     _refused(env, f"/action/{aid}/dispute", {"reporter_id": GENESIS, "reason": "x"}, 403)
-    _refused(env, f"/action/{aid}/dispute", {"reporter_id": "stranger", "reason": "x"}, 403)
+    env.give("friend", 50)
+    for who in ("stranger", "friend"):
+        _refused(env, f"/action/{aid}/dispute", {"reporter_id": who, "reason": "x"}, 403)
     assert env.status(aid) == "verified"
 
 
@@ -192,7 +199,10 @@ def rate(env):
 
 
 def account(env):
-    r = env.c.post("/payg/account", params={"agent_id": GENESIS})
+    for who in (GENESIS, "LIGHTNING ", " "):
+        assert env.c.post("/payg/account", params={"agent_id": who}).status_code in (403, 422)
+    r = env.c.post("/payg/account", params={"agent_id": "worker"})
+    assert env.c.post("/payg/account", params={"agent_id": " Worker"}).status_code == 409
     assert r.json()["credit_trails"] == 0 and env.t.get_payg_account(env.a.TRAILS_DB, r.json()["api_key"])["conformance_source"] is None
 
 
@@ -245,7 +255,7 @@ def invoice(env):
 ROUTES = {
     "/action/{action_id}/attest": ("genesis: sig_v=2; others: marks, unsigned at half weight", attest),
     "/action/{action_id}/slash": ("genesis id with sig_v=2 or admin", slash),
-    "/action/{action_id}/dispute": ("genesis: sig_v=2; others: karma", dispute),
+    "/action/{action_id}/dispute": ("sig_v=2; others than genesis also need karma", dispute),
     "/kleros/ruling": ("shared secret, closed when unset", secret("/kleros/ruling")),
     "/payment/webhook": ("HMAC, closed when unset", secret("/payment/webhook")),
     "/payg/webhook/lightning": ("HMAC, closed when unset", secret("/payg/webhook/lightning")),
@@ -258,11 +268,11 @@ ROUTES = {
     "/payg/account/self-certify": ("api_key", api_key("/payg/account/self-certify", {
         "conformance_repo": "giskard09/argentum-core", "conformance_path": "examples/conformance/composition-ref/"}, 401, 404)),
     "/external/trail": ("api_key", api_key("/external/trail", {"action_ref": "0" * 64}, 401)),
-    "/nexus/trail": ("none: the action_ref must match its preimage", nexus),
+    "/nexus/trail": ("none: action_ref must match its preimage, daily quota; credit needs api_key", nexus),
     "/action/submit": ("none: stays pending, no karma, signed=false", submit),
     "/action/{action_id}/report": ("none: opens a report, changes no status, signed=false", report),
     "/action/{action_id}/invoice": ("none: only creates an invoice for an existing action", invoice),
-    "/payg/account": ("none: a new account has no credit and no source", account),
+    "/payg/account": ("none: one account per id, no genesis ids, no credit, no source", account),
     "/trails": ("none: no karma, signed=false", register),
     "/trails/{trail_id}/execute": ("none: author karma needs a signature", execute),
     "/trails/{trail_id}/rate": ("none: no karma, signed=false", rate),
