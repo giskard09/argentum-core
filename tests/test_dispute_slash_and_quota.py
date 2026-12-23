@@ -139,6 +139,16 @@ def test_credit_is_spent_only_with_the_api_key(env, nexus):
     assert credit(env, key) == 3
 
 
+@pytest.mark.parametrize("limit", ["RATE_LIMIT_DEFAULT", "MONTHLY_LIMIT_FREE"])
+def test_a_trail_paid_with_credit_has_no_daily_or_monthly_limit(env, nexus, monkeypatch, limit):
+    monkeypatch.setattr(env.t, limit, 1)
+    key = env.t.create_payg_account(env.a.TRAILS_DB, "worker")
+    env.t.topup_payg(env.a.TRAILS_DB, key, 3)
+    assert [nexus(n).status_code for n in (1, 2)] == [201, 429]
+    assert [nexus(n, api_key=key).status_code for n in (3, 4, 5, 6)] == [201, 201, 201, 429]
+    assert credit(env, key) == 0
+
+
 @pytest.mark.parametrize("total, client, scope", [(2, 9, "total"), (9, 2, "client")])
 def test_the_daily_anchor_quota(env, nexus, monkeypatch, total, client, scope):
     monkeypatch.setattr(env.a, "ANCHORS_PER_DAY", total)
