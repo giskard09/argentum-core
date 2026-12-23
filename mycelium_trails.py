@@ -113,6 +113,27 @@ _DDL_BILLING = """
 
 TRAIL_UNIT_PRICE_USD: float = 0.003
 
+# Provider activation requests waiting for the operator. At most one per account. request_id changes when the
+# folder changes, so approving an id always approves the folder that was reviewed.
+_DDL_CONFORMANCE_REQUESTS = """
+    CREATE TABLE IF NOT EXISTS payg_conformance_requests (
+        api_key       TEXT PRIMARY KEY,
+        request_id    TEXT NOT NULL UNIQUE,
+        folder        TEXT NOT NULL,
+        requested_at  INTEGER NOT NULL
+    )
+"""
+
+# Anchors requested today without an approved or paid api_key: one row per client and one, client='*', for everyone.
+_DDL_ANCHOR_QUOTA = """
+    CREATE TABLE IF NOT EXISTS anchor_quota (
+        day     TEXT NOT NULL,
+        client  TEXT NOT NULL,
+        used    INTEGER NOT NULL,
+        PRIMARY KEY (day, client)
+    )
+"""
+
 _DDL_MIGRATIONS = [
     "ALTER TABLE trails ADD COLUMN scope TEXT",
     "ALTER TABLE trails ADD COLUMN delegation_ref TEXT",
@@ -157,6 +178,8 @@ def init_db(db_path: str) -> None:
         conn.execute(_DDL_USDC_INTENTS)
         conn.execute(_DDL_EXTERNAL_NONCES)
         conn.execute(_DDL_BILLING)
+        conn.execute(_DDL_CONFORMANCE_REQUESTS)
+        conn.execute(_DDL_ANCHOR_QUOTA)
         for stmt in _DDL_MIGRATIONS:
             try:
                 conn.execute(stmt)
@@ -743,6 +766,24 @@ def get_payg_account(db_path: str, api_key: str) -> Optional[dict]:
         conn.close()
 
 
+def create_new_payg_account(db_path: str, agent_id: str) -> Optional[str]:
+    """Crea la cuenta solo si ese agent_id no tiene ninguna (sin distinguir mayúsculas ni espacios). None si ya existe."""
+    wanted = agent_id.strip().casefold()
+    api_key, ts = uuid.uuid4().hex, int(time.time())
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        taken = any(r[0].strip().casefold() == wanted for r in conn.execute("SELECT agent_id FROM payg_accounts"))
+        if not taken:
+            conn.execute(
+                "INSERT INTO payg_accounts (api_key, agent_id, tier, credit_trails, created_at, updated_at) "
+                "VALUES (?, ?, 'free', 0, ?, ?)", (api_key, agent_id.strip(), ts, ts))
+        conn.execute("COMMIT")
+        return None if taken else api_key
+    finally:
+        conn.close()
+
+
 def create_payg_account(db_path: str, agent_id: str) -> str:
     api_key = uuid.uuid4().hex
     ts = int(time.time())
@@ -837,10 +878,16 @@ def rotate_payg_account(db_path: str, old_api_key: str) -> Optional[dict]:
     ts = int(time.time())
     conn = _connect(db_path)
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.execute(
             "UPDATE payg_accounts SET api_key = ?, updated_at = ? WHERE api_key=?",
             (new_api_key, ts, old_api_key),
         )
+        conn.execute(
+            "UPDATE payg_conformance_requests SET api_key = ? WHERE api_key=?",
+            (new_api_key, old_api_key),
+        )
+        conn.execute("COMMIT")
         if cur.rowcount == 0:
             return None
         row = conn.execute(
@@ -962,14 +1009,45 @@ def has_external_nonce(db_path: str, action_ref: str) -> bool:
         conn.close()
 
 
-def record_external_nonce(db_path: str, action_ref: str, agent_id: str) -> None:
-    """Registra action_ref como nonce consumido. Llama solo si has_external_nonce es False."""
+def record_external_nonce(db_path: str, action_ref: str, agent_id: str) -> bool:
+    """Registra action_ref como nonce consumido. True solo para quien lo registró primero."""
     conn = _connect(db_path)
     try:
-        conn.execute(
+        return conn.execute(
             "INSERT OR IGNORE INTO external_trail_nonces (action_ref, agent_id, created_at) VALUES (?, ?, ?)",
             (action_ref, agent_id, int(time.time())),
-        )
+        ).rowcount > 0
+    finally:
+        conn.close()
+
+
+def release_external_nonce(db_path: str, action_ref: str) -> None:
+    """Libera un nonce cuyo trail no se llegó a grabar, para que el caller pueda reintentar."""
+    conn = _connect(db_path)
+    try:
+        conn.execute("DELETE FROM external_trail_nonces WHERE action_ref = ?", (action_ref,))
+    finally:
+        conn.close()
+
+
+def take_anchor_quota(db_path: str, client: str, cap: int, client_cap: int, now: Optional[int] = None) -> Optional[str]:
+    """Counts one anchor against today's (UTC) quotas. None if there was room; otherwise nothing is
+    counted and the exhausted quota is returned: "client" or "total". `client` is stored hashed."""
+    ts = int(now if now is not None else time.time())
+    day = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%d")
+    who = hashlib.sha256(f"{day}|{client}".encode()).hexdigest()[:32]
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        used = dict(conn.execute("SELECT client, used FROM anchor_quota WHERE day = ? AND client IN (?, '*')", (day, who)).fetchall())
+        full = "client" if used.get(who, 0) >= client_cap else "total" if used.get("*", 0) >= cap else None
+        if full is None:
+            conn.execute("DELETE FROM anchor_quota WHERE day < ?", (day,))
+            for c in (who, "*"):
+                conn.execute("INSERT INTO anchor_quota (day, client, used) VALUES (?, ?, 1) "
+                             "ON CONFLICT(day, client) DO UPDATE SET used = used + 1", (day, c))
+        conn.execute("COMMIT")
+        return full
     finally:
         conn.close()
 
@@ -986,6 +1064,97 @@ def set_conformance_source(db_path: str, api_key: str, source: str) -> Optional[
             "SELECT api_key, agent_id, tier, credit_trails, conformance_source FROM payg_accounts WHERE api_key=?",
             (api_key,),
         ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def request_conformance(db_path: str, api_key: str, folder: str) -> str:
+    """Records a pending activation request and returns its request_id. Never touches payg_accounts.
+
+    Repeating the same folder keeps the existing request; another folder replaces it under a new request_id.
+    """
+    conn = _connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO payg_conformance_requests (api_key, request_id, folder, requested_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(api_key) DO UPDATE SET request_id=excluded.request_id, folder=excluded.folder, "
+            "requested_at=excluded.requested_at WHERE folder <> excluded.folder",
+            (api_key, uuid.uuid4().hex, folder, int(time.time())),
+        )
+        return conn.execute(
+            "SELECT request_id FROM payg_conformance_requests WHERE api_key=?", (api_key,)
+        ).fetchone()["request_id"]
+    finally:
+        conn.close()
+
+
+def count_conformance_requests(db_path: str) -> int:
+    conn = _connect(db_path)
+    try:
+        return int(conn.execute("SELECT COUNT(*) FROM payg_conformance_requests").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def list_conformance_requests(db_path: str, limit: int = 200, request_id: Optional[str] = None) -> list[dict]:
+    """Pending requests, oldest first, without api_keys. agent_id is what the account declared, not proven.
+
+    With request_id, only that one, however many are waiting. The three counts are about OTHER accounts; any of them above 0 means the request needs a closer look.
+    """
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT r.request_id, a.agent_id, r.folder, r.requested_at, a.conformance_source AS active_source, "
+            "(SELECT COUNT(*) FROM payg_accounts o WHERE o.api_key <> r.api_key "
+            " AND LOWER(TRIM(o.conformance_source)) = r.folder) AS others_active_same_folder, "
+            "(SELECT COUNT(*) FROM payg_conformance_requests p WHERE p.api_key <> r.api_key "
+            " AND p.folder = r.folder) AS others_pending_same_folder, "
+            "(SELECT COUNT(*) FROM payg_accounts o WHERE o.api_key <> r.api_key "
+            " AND o.agent_id = a.agent_id) AS others_same_agent_id "
+            "FROM payg_conformance_requests r JOIN payg_accounts a ON a.api_key = r.api_key "
+            "WHERE (? IS NULL OR r.request_id = ?) ORDER BY r.requested_at, r.rowid LIMIT ?",
+            (request_id, request_id, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_conformance_request(db_path: str, request_id: str) -> Optional[dict]:
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT request_id, folder, requested_at FROM payg_conformance_requests WHERE request_id=?",
+            (request_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def resolve_conformance_request(db_path: str, request_id: str, approve: bool) -> Optional[dict]:
+    """Closes a pending request; on approval the account gets the requested folder. Returns the account or None."""
+    conn = _connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        req = conn.execute(
+            "SELECT api_key, folder FROM payg_conformance_requests WHERE request_id=?", (request_id,)
+        ).fetchone()
+        if req is None:
+            conn.execute("ROLLBACK")
+            return None
+        if approve:
+            conn.execute(
+                "UPDATE payg_accounts SET conformance_source = ?, updated_at = ? WHERE api_key = ?",
+                (req["folder"], int(time.time()), req["api_key"]),
+            )
+        conn.execute("DELETE FROM payg_conformance_requests WHERE request_id=?", (request_id,))
+        row = conn.execute(
+            "SELECT api_key, agent_id, tier, credit_trails, conformance_source FROM payg_accounts WHERE api_key=?",
+            (req["api_key"],),
+        ).fetchone()
+        conn.execute("COMMIT")
         return dict(row) if row else None
     finally:
         conn.close()

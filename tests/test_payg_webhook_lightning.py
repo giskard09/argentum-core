@@ -26,6 +26,7 @@ def _client(tmp_path):
         del sys.modules[mod]
     import argentum  # noqa: WPS433
     argentum.TRAILS_DB = str(tmp_path / "trails.db")
+    argentum.WEBHOOK_SECRET = "test-secret"   # the route is closed when it is unset
     import mycelium_trails
     mycelium_trails.init_db(argentum.TRAILS_DB)
     argentum._ARB_PAY_OK = False  # no real on-chain calls from tests

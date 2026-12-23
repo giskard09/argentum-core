@@ -133,7 +133,9 @@ Or recompute locally from the four preimage fields using the snippet above — n
 | Free | 1,000 trails/month | $0 |
 | PAYG | Unlimited | $0.003 / trail |
 
-PAYG activates automatically when the Free tier is exhausted. Usage is invoiced monthly per the Revenue Share Agreement.
+Requests to `/nexus/trail` share a daily (UTC) anchor quota, by default 100 per client and 300 in total, unless the body carries the `api_key` of an account with credit or of an approved Provider. Over it, the answer is `429` with `"error": "daily_anchor_limit_exceeded"`. Credit is spent only when its `api_key` is sent in the body.
+
+Over the Free limit, `/nexus/trail` answers `429` with `"error": "monthly_limit_exceeded"`. To continue, add credit to an account (`POST /payg/topup/lightning` or `POST /payg/topup/usdc`) and send its `api_key`. Accounts with a Revenue Share Agreement are invoiced monthly.
 
 ---
 

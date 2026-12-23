@@ -132,12 +132,16 @@ def test_open_dispute_signed_flag(tmp_path):
     )
     conn.commit(); conn.close()
 
-    vk, sig_fields = _signed_payload(reporter)
+    path, body = f"/action/{aid}/dispute", {"reporter_id": reporter, "reason": "fake proof"}
+    vk, v1_fields = _signed_payload(reporter)
+    sk, vk2 = agent_signing.generate_keypair()
+    ts = int(time.time())
+    v2_fields = {"timestamp": ts, "nonce": "dispute-v2", "sig_v": 2, "signature": agent_signing.sign_request_v2(
+        sk, reporter, ts, "dispute-v2", "argentum", "POST", path, agent_signing.body_sha256(body))}
     with patch.object(agent_signing, "_fetch_pubkey", return_value=vk):
-        r = client.post(
-            f"/action/{aid}/dispute",
-            json={"reporter_id": reporter, "reason": "fake proof", **sig_fields},
-        )
+        assert client.post(path, json={**body, **v1_fields}).status_code == 403   # v1 does not cover the body
+    with patch.object(agent_signing, "_fetch_pubkey", return_value=vk2):
+        r = client.post(path, json={**body, **v2_fields})
     assert r.status_code == 200, r.text
     assert r.json()["signed"] is True
 

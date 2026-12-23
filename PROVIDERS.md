@@ -7,7 +7,7 @@ Integration reference: [docs/mycelium-provider-protocol.md](docs/mycelium-provid
 Listing criteria — everything in this table is verifiable from the public record:
 
 1. Conformance set merged under `examples/conformance/<folder>/`
-2. Production trails submitted (self-certified activation)
+2. Production trails submitted (after the activation request is approved)
 3. **Declared** means the provider states it in their own README — we list, they declare.
 
 | Provider | System | Conformance set | Production since | Last trail recorded | Status |

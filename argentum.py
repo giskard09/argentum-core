@@ -11,6 +11,7 @@ The faith is not measurable. The action is.
 import asyncio
 import html as _html
 import json, uuid, time, httpx, sqlite3, hmac, hashlib, os
+from urllib.parse import quote as _quote
 _started_at = time.time()
 import mycelium_trails
 from jcs import jcs_bytes
@@ -522,6 +523,10 @@ class ReportRequest(BaseModel):
 
 class SlashConfirmRequest(BaseModel):
     confirmer_id: str  # must be genesis attestor
+    signature:   Optional[str] = None
+    timestamp:   Optional[int] = None
+    nonce:       Optional[str] = None
+    sig_v:       Optional[int] = None   # must be 2 here, unless X-Admin-Token is sent
 
 class DisputeRequest(BaseModel):
     reporter_id: str
@@ -582,10 +587,15 @@ async def store_in_memory(content: str, entity_id: str, metadata: dict):
         pass  # memory is best-effort
 
 async def get_attester_mark_count(attester_id: str) -> int:
-    """Returns number of marks held by attester. 0 on any error (marks offline = fail open)."""
+    """Returns number of marks held by attester. 0 on any error (marks offline = fail open).
+
+    attester_id is request input: it is escaped as one path segment, and an id made only of dot segments counts as 0.
+    """
+    if attester_id in (".", ".."):
+        return 0
     try:
         async with httpx.AsyncClient(timeout=5) as c:
-            r = await c.get(f"{MARKS_URL}/marks/{attester_id}")
+            r = await c.get(f"{MARKS_URL}/marks/{_quote(attester_id, safe=':')}")
             if r.status_code == 200:
                 data = r.json()
                 return len(data.get("marks", []))
@@ -626,6 +636,32 @@ def upsert_wisdom(conn, entity_id, entity_name, entity_type, karma_delta=0.0, ac
         INSERT INTO wisdom (entity_id, entity_name, entity_type, total_karma, total_karma_real, verified_actions, attestations_given, last_action)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (entity_id, entity_name, entity_type, int(delta), delta, 1 if action else 0, 1 if attestation else 0, last_action))
+
+
+def _take_karma(conn, entity_id: str, amount: float, action: bool = False) -> None:
+    """Takes karma from both columns: upsert_wisdom rebuilds total_karma from total_karma_real."""
+    conn.execute(
+        "UPDATE wisdom SET total_karma = CAST(MAX(0, COALESCE(total_karma_real, total_karma) - ?) AS INTEGER), "
+        "total_karma_real = MAX(0, COALESCE(total_karma_real, total_karma) - ?), "
+        "verified_actions = MAX(0, verified_actions - ?) WHERE entity_id = ?",
+        (amount, amount, 1 if action else 0, entity_id))
+
+
+def _slash_action(conn, action) -> tuple:
+    """Marks the action slashed and takes back what it gave: (karma lost by the poster, attesters penalized).
+
+    The poster only earned karma if the action was verified at some point (verified_at is set)."""
+    lost = action["karma_value"] if action["verified_at"] else 0
+    if lost:
+        _take_karma(conn, action["entity_id"], lost, action=True)
+    ids = [r["attester_id"] for r in conn.execute(
+        "SELECT attester_id FROM attestations WHERE action_id = ?", (action["id"],)).fetchall()]
+    ids = [i for i in ids if i not in GENESIS_ATTESTORS]
+    for i in ids:
+        _take_karma(conn, i, ACTION_TYPES["WITNESS"]["karma"])
+    conn.execute("UPDATE actions SET status = 'slashed' WHERE id = ?", (action["id"],))
+    return lost, len(ids)
+
 
 # ── ROUTES ──────────────────────────────────────────────────────────────────
 
@@ -1022,6 +1058,99 @@ def _sig_used(request: Request):
     return getattr(request.state, "sig_v_used", None)
 
 
+def _is_genesis(entity_id) -> bool:
+    """True for a genesis id, also when it is written with other case or outer whitespace."""
+    return any(_same_identity(entity_id, g) for g in GENESIS_ATTESTORS)
+
+
+def _require_genesis_proof(request: Request, req, entity_id: str, admin_ok: bool = False) -> bool:
+    """A genesis id acts only with its own v2 signature, or X-Admin-Token where admin_ok; otherwise 403.
+
+    "lightning" is refused always: its attestations come from the payment webhook, not from a caller.
+    Returns whether the request was signed.
+    """
+    if entity_id not in GENESIS_ATTESTORS or entity_id == "lightning":
+        raise HTTPException(403, "This id cannot be used here")
+    if _verify_agent_signature(entity_id, req.signature, req.timestamp, req.nonce, request, req.sig_v):
+        if _sig_used(request) == agent_signing.SIG_V2:
+            return True
+    if not admin_ok:
+        raise HTTPException(403, "This id requires a valid sig_v=2 signature")
+    try:
+        _require_admin(request)
+    except HTTPException:
+        raise HTTPException(403, "This id requires a valid sig_v=2 signature or X-Admin-Token")
+    return False
+
+
+async def _attester_weight(conn, attester_id: str) -> tuple:
+    """(karma, weight before the signature adjustment) of a non-genesis attester, or HTTPException.
+
+    Shared by the HTTP route and the MCP tool, so both apply the same rules.
+    """
+    # v0.2 sybil resistance — marks required
+    mark_count = await get_attester_mark_count(attester_id)
+    if mark_count < MINIMUM_MARKS_TO_ATTEST:
+        raise HTTPException(403, f"Attestor needs at least {MINIMUM_MARKS_TO_ATTEST} Mark to attest. "
+                                 f"{attester_id} has {mark_count}. Earn marks through verified actions.")
+    row = conn.execute("SELECT total_karma FROM wisdom WHERE entity_id = ?", (attester_id,)).fetchone()
+    karma = row["total_karma"] if row else 0
+    if karma < MINIMUM_KARMA_TO_ATTEST:
+        raise HTTPException(403, f"Attestor needs at least {MINIMUM_KARMA_TO_ATTEST} karma to attest. "
+                                 f"{attester_id} has {karma}.")
+    # v0.3 karma-weighted attestation weight
+    return karma, max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, karma / KARMA_WEIGHT_BASE))
+
+
+def _record_attestation(conn, action_id: str, attester_id: str, attester_name: str, note, weight: float,
+                        daily_limit: bool, witness_karma: bool = True) -> tuple:
+    """Checks and writes one attestation in a single write transaction: (action, attest_id, total weight, count, verified_now).
+
+    Nothing is awaited in here, and BEGIN IMMEDIATE holds off the other server thread, so two simultaneous
+    requests cannot both pass the checks. Raises HTTPException, with nothing written, when a check fails.
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
+        if not action:
+            raise HTTPException(404, "Action not found")
+        if action["status"] != "pending":   # verified, disputed and slashed actions take no more attestations
+            raise HTTPException(400, f"Action already {action['status']}")
+        if action["entity_id"] == attester_id:
+            raise HTTPException(400, "Cannot attest your own action")
+        if conn.execute("SELECT id FROM attestations WHERE action_id = ? AND attester_id = ?",
+                        (action_id, attester_id)).fetchone():
+            raise HTTPException(400, "Already attested")
+        if daily_limit:
+            today_count = conn.execute(
+                "SELECT COUNT(*) as n FROM attestations WHERE attester_id = ? AND created_at >= ?",
+                (attester_id, now()[:10] + "T00:00:00")).fetchone()["n"]
+            if today_count >= MAX_ATTESTATIONS_PER_DAY:
+                raise HTTPException(429, f"Rate limit: max {MAX_ATTESTATIONS_PER_DAY} attestations per day. Try again tomorrow.")
+        attest_id = str(uuid.uuid4())[:8]
+        conn.execute(
+            "INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at, weight) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (attest_id, action_id, attester_id, attester_name, note, now(), weight))
+        row = conn.execute("SELECT COALESCE(SUM(weight), 0) as w, COUNT(*) as n FROM attestations WHERE action_id = ?",
+                           (action_id,)).fetchone()
+        verified_now = False
+        if row["w"] >= WEIGHT_THRESHOLD:
+            verified_at = now()
+            conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?", (verified_at, action_id))
+            upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
+                          karma_delta=action["karma_value"], action=True, last_action=verified_at)
+            verified_now = True
+        if witness_karma:
+            upsert_wisdom(conn, attester_id, attester_name, "unknown",
+                          karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return action, attest_id, row["w"], row["n"], verified_now
+
+
 @app.post("/action/submit")
 @limiter.limit("10/minute")
 async def submit_action(request: Request, req: ActionSubmit, _body=Depends(_capture_body)):
@@ -1074,13 +1203,16 @@ async def submit_action(request: Request, req: ActionSubmit, _body=Depends(_capt
 @app.post("/action/{action_id}/attest")
 @limiter.limit("20/minute")
 async def attest_action(request: Request, action_id: str, req: AttestRequest, _body=Depends(_capture_body)):
+    genesis = _is_genesis(req.attester_id)
+    if genesis:
+        signed = _require_genesis_proof(request, req, req.attester_id)
     conn = get_db()
 
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         raise HTTPException(404, "Action not found")
-    if action["status"] == "verified":
-        raise HTTPException(400, "Action already verified")
+    if action["status"] != "pending":
+        raise HTTPException(400, f"Action already {action['status']}")
     if action["entity_id"] == req.attester_id:
         raise HTTPException(400, "Cannot attest your own action")
 
@@ -1091,70 +1223,25 @@ async def attest_action(request: Request, action_id: str, req: AttestRequest, _b
     if existing:
         raise HTTPException(400, "Already attested")
 
-    # Rate limiting — max attestations per day (genesis attestors exempt)
-    if req.attester_id not in GENESIS_ATTESTORS:
-        today_start = now()[:10] + "T00:00:00"
-        today_count = conn.execute(
-            "SELECT COUNT(*) as n FROM attestations WHERE attester_id = ? AND created_at >= ?",
-            (req.attester_id, today_start)
-        ).fetchone()["n"]
-        if today_count >= MAX_ATTESTATIONS_PER_DAY:
-            conn.close()
-            raise HTTPException(429, f"Rate limit: max {MAX_ATTESTATIONS_PER_DAY} attestations per day. Try again tomorrow.")
-
-    # Genesis attestors are exempt from marks/karma — trusted at launch
-    if req.attester_id in GENESIS_ATTESTORS:
+    if genesis:
         attester_karma = 0
         attest_weight = 1.0
     else:
-        # v0.2 sybil resistance — marks required
-        mark_count = await get_attester_mark_count(req.attester_id)
-        if mark_count < MINIMUM_MARKS_TO_ATTEST:
+        try:
+            attester_karma, attest_weight = await _attester_weight(conn, req.attester_id)
+        except HTTPException:
             conn.close()
-            raise HTTPException(403, f"Attestor needs at least {MINIMUM_MARKS_TO_ATTEST} Mark to attest. "
-                                     f"{req.attester_id} has {mark_count}. Earn marks through verified actions.")
-        attester_wisdom = conn.execute(
-            "SELECT total_karma FROM wisdom WHERE entity_id = ?", (req.attester_id,)
-        ).fetchone()
-        attester_karma = attester_wisdom["total_karma"] if attester_wisdom else 0
-        if attester_karma < MINIMUM_KARMA_TO_ATTEST:
-            conn.close()
-            raise HTTPException(403, f"Attestor needs at least {MINIMUM_KARMA_TO_ATTEST} karma to attest. "
-                                     f"{req.attester_id} has {attester_karma}.")
-        # v0.3 karma-weighted attestation weight
-        attest_weight = max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, attester_karma / KARMA_WEIGHT_BASE))
+            raise
         # v0.4 signed identity — unsigned non-genesis attestors get 0.5x weight
         signed = _verify_agent_signature(req.attester_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
         if not signed:
             attest_weight = attest_weight * 0.5
 
-    attest_id = str(uuid.uuid4())[:8]
-    conn.execute("""
-    INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at, weight)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (attest_id, action_id, req.attester_id, req.attester_name, req.note, now(), attest_weight))
-
-    total_weight = conn.execute(
-        "SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (action_id,)
-    ).fetchone()["w"]
-    count = conn.execute(
-        "SELECT COUNT(*) as n FROM attestations WHERE action_id = ?", (action_id,)
-    ).fetchone()["n"]
-
-    verified_now = False
-    if total_weight >= WEIGHT_THRESHOLD:
-        verified_at = now()
-        conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?",
-                     (verified_at, action_id))
-        upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
-                      karma_delta=action["karma_value"], action=True, last_action=verified_at)
-        verified_now = True
-
-    upsert_wisdom(conn, req.attester_id, req.attester_name, "unknown",
-                  karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
-
-    conn.commit()
-    conn.close()
+    try:
+        action, attest_id, total_weight, count, verified_now = _record_attestation(
+            conn, action_id, req.attester_id, req.attester_name, req.note, attest_weight, daily_limit=not genesis)
+    finally:
+        conn.close()
 
     if verified_now:
         await store_in_memory(
@@ -1469,9 +1556,11 @@ def payg_topup_usdc(request: Request, req: PaygTopupUsdcReq):
 async def payg_webhook_lightning(request: Request):
     """Webhook phoenixd para topups PAYG. externalId: 'payg:{api_key}:{trails}'"""
     body = await request.body()
+    if not WEBHOOK_SECRET:
+        raise HTTPException(503, "webhook not configured")
     sig_header = request.headers.get("X-Phoenix-Signature", "")
     expected = hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig_header, expected):
+    if not hmac.compare_digest(sig_header.encode(), expected.encode()):
         raise HTTPException(401, "Invalid webhook signature")
     data = json.loads(body)
     if data.get("type") != "payment_received":
@@ -1532,39 +1621,128 @@ def payg_balance(api_key: str):
 @app.post("/payg/account")
 @limiter.limit("5/minute")
 def create_payg_account(request: Request, agent_id: str):
-    """Crea una cuenta PAYG (tier free, 0 créditos). Devuelve api_key."""
-    api_key = mycelium_trails.create_payg_account(TRAILS_DB, agent_id)
+    """Crea una cuenta PAYG (tier free, 0 créditos). Devuelve api_key. Una sola cuenta por agent_id."""
+    agent_id = agent_id.strip()
+    if not agent_id:
+        raise HTTPException(422, "agent_id required")
+    if _is_genesis(agent_id):
+        raise HTTPException(403, "This id cannot be used here")
+    api_key = mycelium_trails.create_new_payg_account(TRAILS_DB, agent_id)
+    if api_key is None:
+        raise HTTPException(409, "agent_id already has an account; if its api_key was lost, ask the operator to rotate it")
     return {"api_key": api_key, "agent_id": agent_id, "tier": "free", "credit_trails": 0}
 
 
+_SELF_CERTIFY_REPO = "giskard09/argentum-core"
+_CONFORMANCE_BASE  = "examples/conformance"
+
+
+def _conformance_weight(source: str) -> float:
+    """Karma per external trail for an account's conformance_source. Single place: /external/trail applies it, admin reports it."""
+    source = (source or "").strip().lower()
+    if not source:
+        return KARMA_DEFAULT_WEIGHT
+    return CONFORMANCE_TIER.get(source, KARMA_PROVIDER_WEIGHT)
+
+
+async def _conformance_folder_error(folder: str) -> Optional[tuple[int, str]]:
+    """None if examples/conformance/<folder> exists in argentum-core with content, else (status, message)."""
+    if not folder or folder in (".", "..") or "/" in folder:
+        return 422, "conformance_path must name a folder under " + _CONFORMANCE_BASE
+    gh_url = f"https://api.github.com/repos/{_SELF_CERTIFY_REPO}/contents/{_CONFORMANCE_BASE}/{_quote(folder, safe='')}"
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get(gh_url, headers={"Accept": "application/vnd.github+json",
+                                                  "X-GitHub-Api-Version": "2022-11-28"})
+    except Exception:
+        return 502, "could not reach GitHub API"
+    if r.status_code == 404:
+        return 422, f"conformance folder not found in argentum-core: {_CONFORMANCE_BASE}/{folder}"
+    if r.status_code != 200:
+        return 502, f"GitHub API error: {r.status_code}"
+    items = r.json()
+    if not isinstance(items, list) or len(items) == 0:
+        return 422, "conformance folder exists but is empty"
+    return None
+
+
+def _require_admin(request: Request) -> None:
+    token = request.headers.get("X-Admin-Token", "")
+    if not ADMIN_TOKEN or not hmac.compare_digest(token.encode(), ADMIN_TOKEN.encode()):
+        raise HTTPException(401, "invalid or missing X-Admin-Token")
+
+
 class ConformanceRequest(BaseModel):
-    api_key: str
+    api_key: Optional[str] = None
     source: Optional[str] = None
+    request_id: Optional[str] = None
+    reject: bool = False
+
+
+@app.get("/payg/conformance/requests")
+def list_account_conformance_requests(request: Request, request_id: Optional[str] = None):
+    """Admin — pending provider activation requests, oldest first, 200 at most; `total` is how many are waiting.
+    ?request_id= finds one regardless of how many there are. No api_keys.
+
+    agent_id is declared by whoever opened the account and proves nothing. Approve only if the merged PR that added the
+    folder has a comment with this request_id, written by the GitHub account that opened that PR, and the folder matches.
+    No comment, no approval. Folders we added ourselves on behalf of a third party cannot be claimed this way.
+    """
+    _require_admin(request)
+    rows = mycelium_trails.list_conformance_requests(TRAILS_DB, request_id=request_id)
+    return {"total": mycelium_trails.count_conformance_requests(TRAILS_DB), "returned": len(rows), "requests": rows}
 
 
 @app.post("/payg/account/conformance")
-def set_account_conformance(body: ConformanceRequest, request: Request):
-    """Admin — setea conformance_source en una cuenta PAYG.
+async def set_account_conformance(body: ConformanceRequest, request: Request):
+    """Admin — the only route that activates a conformance_source. Requires X-Admin-Token. JSON body, one of:
 
-    Requiere header X-Admin-Token. api_key y source van en el body JSON.
-    Source debe ser uno de los tiers en CONFORMANCE_TIER (aps, nobulex, safeagent…)
-    o ausente/vacío para resetear.
+    {request_id}                approve a pending self-certify request (activates the folder it names)
+    {request_id, reject: true}  discard it; the account is left as it was
+    {api_key, source}           set source directly: a CONFORMANCE_TIER key, or a folder that exists under
+                                examples/conformance in argentum-core
+    {api_key}                   reset (source missing or empty)
     """
-    token = request.headers.get("X-Admin-Token", "")
-    if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
-        raise HTTPException(401, "invalid or missing X-Admin-Token")
-    source = body.source or ""
-    account = mycelium_trails.set_conformance_source(TRAILS_DB, body.api_key, source)
-    if account is None:
-        raise HTTPException(404, "api_key not found")
-    weight = CONFORMANCE_TIER.get(source.lower(), KARMA_DEFAULT_WEIGHT)
-    return {
-        "api_key":            account["api_key"],
+    _require_admin(request)
+    if bool(body.request_id) == bool(body.api_key):
+        raise HTTPException(422, "send either request_id or api_key")
+
+    if body.request_id:
+        if body.source is not None:
+            raise HTTPException(422, "source is taken from the request; do not send it with request_id")
+        pending = mycelium_trails.get_conformance_request(TRAILS_DB, body.request_id)
+        if pending is None:
+            raise HTTPException(404, "request_id not found")
+        if not body.reject:
+            problem = await _conformance_folder_error(pending["folder"])
+            if problem:
+                raise HTTPException(*problem)
+        account = mycelium_trails.resolve_conformance_request(TRAILS_DB, body.request_id, approve=not body.reject)
+        if account is None:
+            raise HTTPException(404, "request_id not found")
+    else:
+        if body.reject:
+            raise HTTPException(422, "reject needs request_id")
+        source = (body.source or "").strip().lower()
+        if source and source not in CONFORMANCE_TIER:
+            problem = await _conformance_folder_error(source)
+            if problem:
+                raise HTTPException(*problem)
+        account = mycelium_trails.set_conformance_source(TRAILS_DB, body.api_key, source)
+        if account is None:
+            raise HTTPException(404, "api_key not found")
+
+    active = (account["conformance_source"] or "").strip().lower()
+    result = {
         "agent_id":           account["agent_id"],
         "conformance_source": account["conformance_source"],
-        "karma_weight":       weight,
-        "tier":               "conformance_verified" if source in CONFORMANCE_TIER else "default",
+        "karma_weight":       _conformance_weight(active),
+        "tier":               "conformance_verified" if active in CONFORMANCE_TIER else "default",
+        "trail_limit":        "unlimited" if active else "standard",
     }
+    if body.api_key:
+        result["api_key"] = account["api_key"]
+    return result
 
 
 class WebhookRequest(BaseModel):
@@ -1620,26 +1798,19 @@ def rotate_account_api_key(body: RotateRequest, request: Request):
     }
 
 
-_SELF_CERTIFY_REPO = "giskard09/argentum-core"
-_CONFORMANCE_BASE  = "examples/conformance"
-
 # Rate-limit: 1 self-certify per api_key per 60s — prevents GH API hammering
 _self_certify_last: dict[str, float] = {}
 
 
 @app.post("/payg/account/self-certify")
 async def self_certify_provider(request: Request):
-    """Auto-declaración de conformance para Providers.
+    """Pedido de activación como Provider. No activa nada: deja un pedido pendiente.
 
-    El integrador declara la ruta de su carpeta de conformance en argentum-core.
-    El sistema verifica vía GitHub API que esa ruta existe con al menos un archivo,
-    extrae el conformance_source del nombre de la carpeta, y activa trails ilimitados.
+    Comprueba que la carpeta declarada existe con contenido en argentum-core y registra el pedido.
+    La cuenta no cambia hasta que un admin lo aprueba en POST /payg/account/conformance.
 
-    Body: { "api_key": "...", "conformance_path": "examples/conformance/<folder>/" }
-    conformance_repo debe ser "giskard09/argentum-core" — solo nuestro repo cuenta.
-
-    Gate real: el PR con los vectores byte-identical debe estar mergeado en argentum-core.
-    La auto-declaración solo automatiza el paso de activación manual.
+    Body: { "api_key": "...", "conformance_repo": "giskard09/argentum-core",
+            "conformance_path": "examples/conformance/<folder>/" }
     """
     import time as _time_mod
     try:
@@ -1674,6 +1845,8 @@ async def self_certify_provider(request: Request):
     folder = conformance_path[len(_CONFORMANCE_BASE) + 1:].split("/")[0].lower().strip()
     if not folder:
         return JSONResponse({"error": "could not extract folder name from conformance_path"}, status_code=422)
+    if folder in (".", ".."):
+        return JSONResponse({"error": "conformance_path must name a folder under " + _CONFORMANCE_BASE}, status_code=422)
 
     # Reservado: los tiers explícitos (aps, nobulex, nexus) requieren activación admin.
     # Self-certify es para providers nuevos — no puede impersonar un tier existente.
@@ -1694,45 +1867,22 @@ async def self_certify_provider(request: Request):
         return JSONResponse({"error": "rate limited — wait 60s between self-certify calls"}, status_code=429)
     _self_certify_last[api_key] = now_ts
 
-    # Verificar vía GitHub API que la carpeta existe y tiene contenido
-    gh_url = f"https://api.github.com/repos/{_SELF_CERTIFY_REPO}/contents/{_CONFORMANCE_BASE}/{folder}"
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.get(gh_url, headers={"Accept": "application/vnd.github+json",
-                                                   "X-GitHub-Api-Version": "2022-11-28"})
-    except Exception:
-        return JSONResponse({"error": "could not reach GitHub API"}, status_code=502)
+    problem = await _conformance_folder_error(folder)
+    if problem:
+        return JSONResponse({"error": problem[1]}, status_code=problem[0])
 
-    if r.status_code == 404:
-        return JSONResponse(
-            {"error": f"conformance folder not found in argentum-core: {_CONFORMANCE_BASE}/{folder}"},
-            status_code=422,
-        )
-    if r.status_code != 200:
-        return JSONResponse({"error": f"GitHub API error: {r.status_code}"}, status_code=502)
+    result = {"agent_id": account["agent_id"], "conformance_path": f"{_CONFORMANCE_BASE}/{folder}"}
+    if (account["conformance_source"] or "").strip().lower() == folder:
+        return JSONResponse({"status": "active", **result}, status_code=200)
 
-    items = r.json()
-    if not isinstance(items, list) or len(items) == 0:
-        return JSONResponse({"error": "conformance folder exists but is empty"}, status_code=422)
-
-    # Activar conformance_source
-    updated = mycelium_trails.set_conformance_source(TRAILS_DB, api_key, folder)
-    if updated is None:
-        return JSONResponse({"error": "failed to update account"}, status_code=500)
-
-    # self-certify siempre recibe KARMA_PROVIDER_WEIGHT — nunca peso de tier explícito
-    # (el check de CONFORMANCE_TIER arriba ya bloquea impersonation, pero hacerlo
-    # explícito acá hace que el peso sea correcto independientemente del dict)
-    weight = KARMA_PROVIDER_WEIGHT
+    request_id = mycelium_trails.request_conformance(TRAILS_DB, api_key, folder)
     return JSONResponse({
-        "ok": True,
-        "api_key": api_key,
-        "agent_id": updated["agent_id"],
-        "conformance_source": folder,
-        "conformance_path": f"{_CONFORMANCE_BASE}/{folder}",
-        "karma_weight": weight,
-        "trail_limit": "unlimited",
-    }, status_code=200)
+        "status": "pending",
+        "request_id": request_id,
+        **result,
+        "message": "Request recorded, nothing activated yet. To have it reviewed, comment this request_id on the merged PR "
+                   "that added the folder, from the GitHub account that opened that PR.",
+    }, status_code=202)
 
 
 # ── LIGHTNING ────────────────────────────────────────────────────────────────
@@ -1782,11 +1932,13 @@ async def payment_webhook(request: Request):
     body = await request.body()
 
     # Verify HMAC-SHA256 signature
+    if not WEBHOOK_SECRET:
+        raise HTTPException(503, "webhook not configured")
     sig_header = request.headers.get("X-Phoenix-Signature", "")
     expected = hmac.new(
         WEBHOOK_SECRET.encode(), body, hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(sig_header, expected):
+    if not hmac.compare_digest(sig_header.encode(), expected.encode()):
         raise HTTPException(401, "Invalid webhook signature")
 
     data = json.loads(body)
@@ -1812,35 +1964,15 @@ async def payment_webhook(request: Request):
         conn.close()
         if action and action["status"] == "pending":
             # Auto-attest from the Lightning payment (counts as one attestation from "lightning")
+            conn = get_db()
             try:
-                conn = get_db()
-                existing = conn.execute(
-                    "SELECT id FROM attestations WHERE action_id = ? AND attester_id = ?",
-                    (action_id, "lightning")
-                ).fetchone()
-                if not existing:
-                    attest_id = str(uuid.uuid4())[:8]
-                    conn.execute("""
-                    INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """, (attest_id, action_id, "lightning", "Lightning Network",
-                          f"Staked {amount_sat} sats — hash {payment_hash[:16]}…", now()))
-
-                    count = conn.execute(
-                        "SELECT COUNT(*) as n FROM attestations WHERE action_id = ?", (action_id,)
-                    ).fetchone()["n"]
-
-                    if count >= ATTESTATIONS_NEEDED:
-                        verified_at = now()
-                        conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?",
-                                     (verified_at, action_id))
-                        upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
-                                      karma_delta=action["karma_value"], action=True, last_action=verified_at)
-
-                    conn.commit()
+                _record_attestation(conn, action_id, "lightning", "Lightning Network",
+                                    f"Staked {amount_sat} sats — hash {payment_hash[:16]}…", 1.0,
+                                    daily_limit=False, witness_karma=False)
+            except HTTPException:
+                pass   # already attested by an earlier delivery, or no longer pending
+            finally:
                 conn.close()
-            except Exception as e:
-                pass
 
     return {"status": "ok", "amount_sat": amount_sat, "external_id": external_id}
 
@@ -1882,11 +2014,15 @@ def report_action(request: Request, action_id: str, req: ReportRequest, _body=De
 
 
 @app.post("/action/{action_id}/slash")
-def confirm_slash(action_id: str, req: SlashConfirmRequest):
-    """Genesis attestors confirm a slash. Penalizes poster and all attestors."""
-    if req.confirmer_id not in GENESIS_ATTESTORS:
+@limiter.limit("10/minute")
+def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _body=Depends(_capture_body)):
+    """Genesis attestors confirm a slash. Penalizes poster and all attestors.
+    Requires X-Admin-Token or a sig_v=2 signature of confirmer_id."""
+    if not _is_genesis(req.confirmer_id):
         raise HTTPException(403, "Only genesis attestors can confirm a slash")
+    _require_genesis_proof(request, req, req.confirmer_id, admin_ok=True)
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         conn.close()
@@ -1894,6 +2030,9 @@ def confirm_slash(action_id: str, req: SlashConfirmRequest):
     if action["status"] == "slashed":
         conn.close()
         raise HTTPException(400, "Already slashed")
+    if action["status"] == "disputed":
+        conn.close()
+        raise HTTPException(400, "Action is under dispute; it is resolved by the ruling")
     open_report = conn.execute(
         "SELECT id FROM reports WHERE action_id = ? AND status = 'open'", (action_id,)
     ).fetchone()
@@ -1901,24 +2040,7 @@ def confirm_slash(action_id: str, req: SlashConfirmRequest):
         conn.close()
         raise HTTPException(400, "No open report for this action")
 
-    # Slash poster — lose karma_value
-    slash_amount = action["karma_value"]
-    conn.execute(
-        "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?), verified_actions = MAX(0, verified_actions - 1) WHERE entity_id = ?",
-        (slash_amount, action["entity_id"])
-    )
-    # Slash each attestor — lose WITNESS karma (5)
-    attestors = conn.execute(
-        "SELECT attester_id FROM attestations WHERE action_id = ?", (action_id,)
-    ).fetchall()
-    for att in attestors:
-        if att["attester_id"] not in GENESIS_ATTESTORS:
-            conn.execute(
-                "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?) WHERE entity_id = ?",
-                (ACTION_TYPES["WITNESS"]["karma"], att["attester_id"])
-            )
-    # Mark action as slashed and close report
-    conn.execute("UPDATE actions SET status = 'slashed' WHERE id = ?", (action_id,))
+    slash_amount, n_attestors = _slash_action(conn, action)
     conn.execute(
         "UPDATE reports SET status = 'confirmed', resolved_at = ? WHERE action_id = ? AND status = 'open'",
         (now(), action_id)
@@ -1929,8 +2051,8 @@ def confirm_slash(action_id: str, req: SlashConfirmRequest):
         "action_id":     action_id,
         "status":        "slashed",
         "poster_slash":  slash_amount,
-        "attestors_slashed": len(attestors),
-        "message":       f"Action slashed. Poster lost {slash_amount} karma. {len(attestors)} attestor(s) lost {ACTION_TYPES['WITNESS']['karma']} karma each."
+        "attestors_slashed": n_attestors,
+        "message":       f"Action slashed. Poster lost {slash_amount} karma. {n_attestors} attestor(s) lost {ACTION_TYPES['WITNESS']['karma']} karma each."
     }
 
 
@@ -1955,11 +2077,19 @@ def list_reports(status: Optional[str] = None):
 async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _body=Depends(_capture_body)):
     """
     Escalate a verified action to Kleros for decentralized arbitration.
-    Requires reporter karma >= MINIMUM_KARMA_TO_DISPUTE (10).
+    Requires a sig_v=2 signature of reporter_id and karma >= MINIMUM_KARMA_TO_DISPUTE (10).
     Action status moves to 'disputed' — karma frozen until ruling.
     On-chain: ArgentumArbitrable.sol implements IArbitrable (deploy pending Kleros coordination).
     """
+    genesis = _is_genesis(req.reporter_id)
+    if genesis:
+        signed = _require_genesis_proof(request, req, req.reporter_id)
+    else:
+        signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
+        if not signed or _sig_used(request) != agent_signing.SIG_V2:
+            raise HTTPException(403, "Opening a dispute requires a valid sig_v=2 signature of reporter_id")
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         conn.close()
@@ -1972,7 +2102,7 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         raise HTTPException(400, "Cannot dispute your own action")
 
     # Check reporter karma — genesis attestors exempt
-    if req.reporter_id not in GENESIS_ATTESTORS:
+    if not genesis:
         reporter_wisdom = conn.execute(
             "SELECT total_karma FROM wisdom WHERE entity_id = ?", (req.reporter_id,)
         ).fetchone()
@@ -1993,7 +2123,6 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         conn.close()
         raise HTTPException(400, "Dispute already open for this action")
 
-    signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
     dispute_id = str(uuid.uuid4())[:8]
     conn.execute(
         "INSERT INTO disputes (id, action_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
@@ -2017,7 +2146,7 @@ async def open_dispute(request: Request, action_id: str, req: DisputeRequest, _b
         "sig_v":       _sig_used(request),
         "message":     "Dispute opened. Action frozen pending Kleros ruling.",
         "kleros_note": "ArgentumArbitrable.sol (IArbitrable) — deploy pending Kleros coordination.",
-        "rulings":     {"1": "slash poster + attestors", "2": "clear — action restored to verified", "0": "refused — action restored"}
+        "rulings":     {"1": "slash poster + attestors", "2": "clear — action returns to its previous status", "0": "refused — action restored"}
     }
 
 
@@ -2042,14 +2171,17 @@ async def kleros_ruling(request: Request, req: KlerosRulingRequest):
     In development: call directly with X-Kleros-Secret header.
 
     ruling = 1 → reporter wins → slash poster + attestors
-    ruling = 2 → poster wins  → action restored to verified
-    ruling = 0 → refused      → action restored to verified (no punishment)
+    ruling = 2 → poster wins  → action returns to its previous status, verified or pending
+    ruling = 0 → refused      → same (no punishment)
     """
+    if not KLEROS_RULING_SECRET:
+        raise HTTPException(503, "ruling endpoint not configured")
     secret = request.headers.get("X-Kleros-Secret", "")
-    if not hmac.compare_digest(secret, KLEROS_RULING_SECRET):
+    if not hmac.compare_digest(secret.encode(), KLEROS_RULING_SECRET.encode()):
         raise HTTPException(401, "Invalid Kleros ruling secret")
 
     conn = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (req.action_id,)).fetchone()
     if not action:
         conn.close()
@@ -2070,38 +2202,24 @@ async def kleros_ruling(request: Request, req: KlerosRulingRequest):
 
     if req.ruling == 1:
         # Reporter wins — slash poster and attestors
-        slash_amount = action["karma_value"]
-        conn.execute(
-            "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?), verified_actions = MAX(0, verified_actions - 1) WHERE entity_id = ?",
-            (slash_amount, action["entity_id"])
-        )
-        attestors = conn.execute(
-            "SELECT attester_id FROM attestations WHERE action_id = ?", (req.action_id,)
-        ).fetchall()
-        for att in attestors:
-            if att["attester_id"] not in GENESIS_ATTESTORS:
-                conn.execute(
-                    "UPDATE wisdom SET total_karma = MAX(0, total_karma - ?) WHERE entity_id = ?",
-                    (ACTION_TYPES["WITNESS"]["karma"], att["attester_id"])
-                )
-        conn.execute("UPDATE actions SET status = 'slashed' WHERE id = ?", (req.action_id,))
+        slash_amount, n_attestors = _slash_action(conn, action)
         conn.execute(
             "UPDATE disputes SET status = 'ruled_slash', ruling = 1, resolved_at = ? WHERE id = ?",
             (resolved_at, dispute["id"])
         )
-        result_msg    = f"Kleros ruled: slash. Poster lost {slash_amount} karma. {len(attestors)} attestor(s) penalized."
+        result_msg    = f"Kleros ruled: slash. Poster lost {slash_amount} karma. {n_attestors} attestor(s) penalized."
         result_status = "slashed"
 
     else:
         # ruling == 2 (poster wins) or 0 (refused) — restore action
-        conn.execute("UPDATE actions SET status = 'verified' WHERE id = ?", (req.action_id,))
+        result_status = "verified" if action["verified_at"] else "pending"
+        conn.execute("UPDATE actions SET status = ? WHERE id = ?", (result_status, req.action_id))
         dispute_outcome = "ruled_clear" if req.ruling == 2 else "ruled_refused"
         conn.execute(
             "UPDATE disputes SET status = ?, ruling = ?, resolved_at = ? WHERE id = ?",
             (dispute_outcome, req.ruling, resolved_at, dispute["id"])
         )
-        result_msg    = "Kleros ruled: action cleared. Status restored to verified."
-        result_status = "verified"
+        result_msg    = f"Kleros ruled: action cleared. Status restored to {result_status}."
 
     conn.commit()
     conn.close()
@@ -2912,21 +3030,25 @@ def submit_action(entity_id: str, entity_name: str, entity_type: str, action_typ
 
 
 @mcp.tool()
-def attest_action(action_id: str, attester_id: str, attester_name: str, note: str = "") -> str:
+async def attest_action(action_id: str, attester_id: str, attester_name: str, note: str = "") -> str:
     """Attest (verify) someone else's action. Your karma weight counts toward verification.
 
     action_id: the action to attest
     attester_id: your identifier
     attester_name: your display name
-    note: optional comment"""
+    note: optional comment
+
+    MCP calls carry no signature: same marks and daily limits as POST /action/{id}/attest, at the unsigned weight."""
+    if _is_genesis(attester_id):
+        return "This id cannot be used here."
     conn = get_db()
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
         conn.close()
         return "Action not found."
-    if action["status"] == "verified":
+    if action["status"] != "pending":
         conn.close()
-        return "Action already verified."
+        return f"Action already {action['status']}."
     if action["entity_id"] == attester_id:
         conn.close()
         return "Cannot attest your own action."
@@ -2935,32 +3057,15 @@ def attest_action(action_id: str, attester_id: str, attester_name: str, note: st
         conn.close()
         return "Already attested."
 
-    if attester_id in GENESIS_ATTESTORS:
-        attest_weight = 1.0
-    else:
-        attester_wisdom = conn.execute("SELECT total_karma FROM wisdom WHERE entity_id = ?", (attester_id,)).fetchone()
-        attester_karma = attester_wisdom["total_karma"] if attester_wisdom else 0
-        attest_weight = max(KARMA_WEIGHT_MIN, min(KARMA_WEIGHT_MAX, attester_karma / KARMA_WEIGHT_BASE))
-
-    attest_id = str(uuid.uuid4())[:8]
-    conn.execute(
-        "INSERT INTO attestations (id, action_id, attester_id, attester_name, note, created_at, weight) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (attest_id, action_id, attester_id, attester_name, note or None, now(), attest_weight))
-
-    total_weight = conn.execute("SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (action_id,)).fetchone()["w"]
-
-    verified_now = False
-    if total_weight >= WEIGHT_THRESHOLD:
-        conn.execute("UPDATE actions SET status = 'verified', verified_at = ? WHERE id = ?", (now(), action_id))
-        upsert_wisdom(conn, action["entity_id"], action["entity_name"], action["entity_type"],
-                      karma_delta=action["karma_value"], action=True, last_action=now())
-        verified_now = True
-
-    upsert_wisdom(conn, attester_id, attester_name, "unknown",
-                  karma_delta=ACTION_TYPES["WITNESS"]["karma"], attestation=True)
-    conn.commit()
-    conn.close()
-
+    try:
+        _, attest_weight = await _attester_weight(conn, attester_id)
+        attest_weight *= 0.5
+        _, _, total_weight, _, verified_now = _record_attestation(
+            conn, action_id, attester_id, attester_name, note or None, attest_weight, daily_limit=True)
+    except HTTPException as e:
+        return str(e.detail)
+    finally:
+        conn.close()
     status = "VERIFIED" if verified_now else f"weight {round(total_weight, 2)}/{WEIGHT_THRESHOLD}"
     return f"Attested (weight {round(attest_weight, 2)}). Action status: {status}. You earned {ACTION_TYPES['WITNESS']['karma']} witness karma."
 
@@ -3124,16 +3229,12 @@ def execute_trail(trail_id: str, executor_id: str, executor_name: str,
         (exec_id, trail_id, executor_id, executor_name, status,
          output_hash or None, payment_hash or None, now()))
     conn.execute("UPDATE trails SET executions = executions + 1 WHERE id = ?", (trail_id,))
-    karma_awarded = 0
     if status == "success":
         conn.execute("UPDATE trails SET success_count = success_count + 1 WHERE id = ?", (trail_id,))
-        upsert_wisdom(conn, trail["author_id"], trail["author_name"], "unknown",
-                      karma_delta=TRAIL_AUTHOR_KARMA_REWARD, last_action=now())
-        karma_awarded = TRAIL_AUTHOR_KARMA_REWARD
     conn.commit()
     conn.close()
-    return (f"Execution {exec_id} recorded ({status}). "
-            f"Author {trail['author_name']} earned {karma_awarded} karma.")
+    # Same rule as POST /trails/{id}/execute: author karma needs a signed execution, and MCP calls carry none.
+    return f"Execution {exec_id} recorded ({status}). Unsigned: no author karma. Use POST /trails/{trail_id}/execute to sign."
 
 
 @mcp.tool()
@@ -3188,7 +3289,7 @@ def get_leaderboard(top: int = 10) -> str:
 async def external_trail(request: Request):
     """Registra trail de implementación externa y acumula karma según conformance tier.
 
-    Tier 0.7 (aps, nobulex): conformance_source registrado en payg_accounts.
+    Tier 0.7 (aps, nobulex, provider aprobado): conformance_source registrado en payg_accounts.
     Tier 0.2 (default): action_ref válido, source desconocido.
     Tier nexus: usar /nexus/trail — requiere anchor on-chain.
 
@@ -3226,17 +3327,13 @@ async def external_trail(request: Request):
 
     # tier viene del registro de la cuenta, no del cuerpo
     conformance_source = (account.get("conformance_source") or "").strip().lower()
-    if conformance_source in CONFORMANCE_TIER:
-        weight = CONFORMANCE_TIER[conformance_source]
-    elif conformance_source:
-        weight = KARMA_PROVIDER_WEIGHT   # self-certified provider, folder name as source
-    else:
-        weight = KARMA_DEFAULT_WEIGHT
+    weight = _conformance_weight(conformance_source)
     # cualquier conformance_source no vacío = verificado = ilimitado (rate_limit_cap=0
     # salta el bloque entero diario+mensual en record_trail)
     is_verified_provider = bool(conformance_source)
 
-    mycelium_trails.record_external_nonce(TRAILS_DB, action_ref, agent_id)
+    if not mycelium_trails.record_external_nonce(TRAILS_DB, action_ref, agent_id):
+        return JSONResponse({"error": "action_ref already processed"}, status_code=409)
 
     trail_id = mycelium_trails.record_trail(
         TRAILS_DB,
@@ -3248,6 +3345,9 @@ async def external_trail(request: Request):
         rate_limit_cap=0 if is_verified_provider else mycelium_trails.RATE_LIMIT_DEFAULT,
         skip_monthly_limit=is_verified_provider,
     )
+    if trail_id is None:   # over the free limits: nothing recorded, so no karma either
+        mycelium_trails.release_external_nonce(TRAILS_DB, action_ref)
+        return JSONResponse({"error": "rate limit exceeded"}, status_code=429)
     if trail_id:
         _conn = mycelium_trails._connect(TRAILS_DB)
         _conn.execute("UPDATE trails SET action_ref = ? WHERE trail_id = ?", (action_ref, trail_id))
@@ -3273,7 +3373,29 @@ async def external_trail(request: Request):
     }, status_code=201)
 
 
+# Anchors per UTC day for requests without a paid or approved api_key: the operator pays their gas.
+ANCHORS_PER_DAY            = int(os.environ.get("ANCHORS_PER_DAY", "300"))
+ANCHORS_PER_DAY_PER_CLIENT = int(os.environ.get("ANCHORS_PER_DAY_PER_CLIENT", "100"))
+_anchor_quota_warned: set = set()
+
+
+def _warn_anchor_quota() -> None:
+    """One notice a day to the operator, off the request thread."""
+    day = now()[:10]
+    if day in _anchor_quota_warned:
+        return
+    _anchor_quota_warned.clear()
+    _anchor_quota_warned.add(day)
+    print(f"[anchor-quota] daily total of {ANCHORS_PER_DAY} reached", flush=True)
+    if _SMTP_OK:
+        _threading.Thread(target=_smtp.send_email, daemon=True, args=(
+            _smtp.ADMIN_ADDR, "[Mycelium] Tope diario de anclajes alcanzado",
+            f"{ANCHORS_PER_DAY} anclajes sin api_key hoy (UTC). Los siguientes reciben 429 hasta mañana.",
+            f"<p>{ANCHORS_PER_DAY} anclajes sin api_key hoy (UTC). Los siguientes reciben 429 hasta mañana.</p>")).start()
+
+
 @app.post("/nexus/trail")
+@limiter.limit("60/minute")
 async def nexus_trail(request: Request):
     """Registra un trail desde un receipt externo NEXUS.
 
@@ -3425,11 +3547,20 @@ async def nexus_trail(request: Request):
                 status_code=400,
             )
 
-    # Consume PAYG credit before hitting Free monthly limit
-    payg_account = mycelium_trails.get_payg_account_by_agent(TRAILS_DB, agent_id)
+    # Credit is spent by whoever holds the account's api_key, never by naming its agent_id
+    payg_account = mycelium_trails.get_payg_account(TRAILS_DB, billing_api_key) if billing_api_key else None
     payg_consumed = False
     if payg_account:
         payg_consumed = mycelium_trails.consume_payg_credit(TRAILS_DB, payg_account["api_key"])
+    if _ARB_PAY_OK and not payg_consumed and not (payg_account and payg_account.get("conformance_source")):
+        full = mycelium_trails.take_anchor_quota(TRAILS_DB, _rate_limit_key(request),
+                                                 ANCHORS_PER_DAY, ANCHORS_PER_DAY_PER_CLIENT)
+        if full:
+            if full == "total":
+                _warn_anchor_quota()
+            return JSONResponse({"error": "daily_anchor_limit_exceeded", "scope": full,
+                                 "retry": "after 00:00 UTC, or send the api_key of an account with credit"},
+                                status_code=429)
 
     trail_id = mycelium_trails.record_trail(
         TRAILS_DB,
