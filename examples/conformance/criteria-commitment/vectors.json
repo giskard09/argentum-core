@@ -1,0 +1,1125 @@
+{
+  "profile": "criteria-commitment",
+  "vectors": [
+    {
+      "id": "text-only-original-checks",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+      "expected": {
+        "error": null,
+        "checks": "NOT_BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "text-only-checks-swapped-same-ref",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "contains",
+            "value": "checksum"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+      "expected": {
+        "error": null,
+        "checks": "NOT_BOUND",
+        "verdict": "FAIL",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "text-only-bad-output",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "28df284765befa8039773ad6abfadf25c02440fc2d35fa2e68379e20b93c82af"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "pinned_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+      "expected": {
+        "error": null,
+        "checks": "NOT_BOUND",
+        "verdict": "FAIL",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "text-only-bad-output-checks-loosened",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "28df284765befa8039773ad6abfadf25c02440fc2d35fa2e68379e20b93c82af"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "pinned_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+      "expected": {
+        "error": null,
+        "checks": "NOT_BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "checks-committed-swapped",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "contains",
+            "value": "checksum"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "expected": {
+        "error": "CHECKS_MISMATCH",
+        "checks": "MISMATCH",
+        "verdict": null,
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "everything-rewritten-pinned",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "42a0e1ff123d739026920d4fde5d5dbe5a8c66126a7748be3cab5cc6037b8914"
+        },
+        "delivery": {
+          "commitment_ref": "1b95f4643771f8e260d9c4dae508076a730e278f19f5b64e25acef57dafc6b12",
+          "output_sha256": "28df284765befa8039773ad6abfadf25c02440fc2d35fa2e68379e20b93c82af"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "expected": {
+        "error": "COMMITMENT_NOT_PINNED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "everything-rewritten-not-pinned-LIMIT",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "42a0e1ff123d739026920d4fde5d5dbe5a8c66126a7748be3cab5cc6037b8914"
+        },
+        "delivery": {
+          "commitment_ref": "1b95f4643771f8e260d9c4dae508076a730e278f19f5b64e25acef57dafc6b12",
+          "output_sha256": "28df284765befa8039773ad6abfadf25c02440fc2d35fa2e68379e20b93c82af"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "checks-committed-after-delivery",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+      "anchors": {
+        "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e": 1800000000,
+        "e1b14408bc0e1d1637ae09cd2a369953daf1f9d8789fa475ec7e6ef2c5a5d7c7": 1800000600,
+        "368bb6210f05a6c3f0d7d9038823cdbb0869fc7c37ffff3511961b74d8c8f7d2": 1800001200
+      },
+      "expected": {
+        "error": null,
+        "checks": "NOT_BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "commitment-anchored-after-delivery",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "anchors": {
+        "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7": 1800001200,
+        "9bda4d7431cf14b2483939c0a84539c0f36c8f93b8700d8b99eba91944aa9d73": 1800000600
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "same-anchor-time",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "anchors": {
+        "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7": 1800000600,
+        "9bda4d7431cf14b2483939c0a84539c0f36c8f93b8700d8b99eba91944aa9d73": 1800000600
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "no-anchors",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "only-commitment-anchored",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "anchors": {
+        "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7": 1800000000
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "control-meets",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "anchors": {
+        "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7": 1800000000,
+        "9bda4d7431cf14b2483939c0a84539c0f36c8f93b8700d8b99eba91944aa9d73": 1800000600
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "ESTABLISHED"
+      }
+    },
+    {
+      "id": "control-does-not-meet",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "28df284765befa8039773ad6abfadf25c02440fc2d35fa2e68379e20b93c82af"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "anchors": {
+        "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7": 1800000000,
+        "2f8850e190311dbddec4f90910fddbbbf0eabce055a30fb99683527447bf97bd": 1800000600
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "FAIL",
+        "pinned": true,
+        "order": "ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-text-changed",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short. Or anything.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "expected": {
+        "error": "TEXT_MISMATCH",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-output-changed",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "expected": {
+        "error": "OUTPUT_MISMATCH",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-delivery-cites-other",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b95f4643771f8e260d9c4dae508076a730e278f19f5b64e25acef57dafc6b12",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "expected": {
+        "error": "DELIVERY_CITES_OTHER_COMMITMENT",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-empty-checks",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "delivery": {
+          "commitment_ref": "8a92f23a3ce9645f1d401f2c400e26d37ccea3b1b506a07ec1430bc426780093",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "CHECKS_INVALID",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-unknown-check",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "always",
+            "value": "x"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "CHECKS_INVALID",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-boolean-limit",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "max_bytes",
+            "value": true
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "CHECKS_INVALID",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-extra-commitment-field",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393",
+          "note": "x"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "control-too-long",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "max_bytes",
+            "value": 10
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "b4e11de2e3064764db316bbc9676cb1996646f8dd8e1ad946fa1d8a50eb28fa1"
+        },
+        "delivery": {
+          "commitment_ref": "07002f4e39341a4d39d57cf1d4664d401a9c3e234b0a9976116cfa26e8733192",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "07002f4e39341a4d39d57cf1d4664d401a9c3e234b0a9976116cfa26e8733192",
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "FAIL",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "control-forbidden-text",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "not_contains",
+            "value": "2.0"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "cc3ac5477dc345da22f9163bf1ba169999f261ffb999e6964c4db326713fa570"
+        },
+        "delivery": {
+          "commitment_ref": "5f97fee718003168e8abe0e2d1d30aa9e4450a14fbf24387ad5d5052d6c27549",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "5f97fee718003168e8abe0e2d1d30aa9e4450a14fbf24387ad5d5052d6c27549",
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "FAIL",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-check-extra-key",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "a",
+            "not": true
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "CHECKS_INVALID",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-empty-check-value",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": ""
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950"
+        },
+        "delivery": {
+          "commitment_ref": "d08fc4d435cc31257e92abd8a35486d250091e9d637955c2d15d9c08108c037e",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "CHECKS_INVALID",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-boolean-anchor",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "pinned_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+      "anchors": {
+        "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7": false,
+        "9bda4d7431cf14b2483939c0a84539c0f36c8f93b8700d8b99eba91944aa9d73": 1800000600
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": true,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-bundle-extra-field",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out.",
+        "note": "x"
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-commitment-not-object",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": [
+          "x"
+        ],
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-commitment-without-text",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-delivery-extra-field",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317",
+          "note": "x"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-output-not-string",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": 1
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "everything-rewritten-and-reanchored-LIMIT",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version"
+          }
+        ],
+        "commitment": {
+          "job_id": "job-1",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "42a0e1ff123d739026920d4fde5d5dbe5a8c66126a7748be3cab5cc6037b8914"
+        },
+        "delivery": {
+          "commitment_ref": "1b95f4643771f8e260d9c4dae508076a730e278f19f5b64e25acef57dafc6b12",
+          "output_sha256": "28df284765befa8039773ad6abfadf25c02440fc2d35fa2e68379e20b93c82af"
+        },
+        "output": "Release note: a new version is out."
+      },
+      "anchors": {
+        "1b95f4643771f8e260d9c4dae508076a730e278f19f5b64e25acef57dafc6b12": 1800000000,
+        "3c7d43cfd1a231329db6872d9f858d1f5dff35fe2ec24cd53072a5d904b12cbd": 1800000600
+      },
+      "expected": {
+        "error": null,
+        "checks": "BOUND",
+        "verdict": "PASS",
+        "pinned": false,
+        "order": "ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-empty-job-id",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": "",
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    },
+    {
+      "id": "neg-job-id-not-string",
+      "bundle": {
+        "spec_text": "Deliver a release note that states the version and stays short.",
+        "checks": [
+          {
+            "op": "contains",
+            "value": "version 2.0"
+          },
+          {
+            "op": "max_bytes",
+            "value": 80
+          }
+        ],
+        "commitment": {
+          "job_id": 1,
+          "text_sha256": "2fd2fb6e9e1a81fe95a81e48dcbff7bd780bb83bd5f94dd96c6ee35411df0950",
+          "checks_sha256": "406c98e916a2846d428d27c547b725610ebe37fbd7bb6d5a41e9cf974342a393"
+        },
+        "delivery": {
+          "commitment_ref": "1b8dba41b9a5d5bfd37c63ef3f69f21daaffd95441a2ff29bb20bd9dc31f0ce7",
+          "output_sha256": "e33a215fe48a848e36f588e288ed1e96fbab6ec65fc04e4d75722b8bd5894317"
+        },
+        "output": "Release note: version 2.0 is out."
+      },
+      "expected": {
+        "error": "MALFORMED",
+        "checks": "NOT_BOUND",
+        "verdict": null,
+        "pinned": false,
+        "order": "NOT_ESTABLISHED"
+      }
+    }
+  ],
+  "provenance": {
+    "authored_by": "giskard09 (argentum-core)",
+    "verification_mode": "asserted",
+    "independently_reproduced_by": []
+  }
+}
