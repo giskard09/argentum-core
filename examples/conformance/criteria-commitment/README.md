@@ -20,7 +20,7 @@ checks_sha256  = SHA-256(JCS(checks))
 | `pinned` | `true` when the verifier supplied its own copy of `commitment_ref`, it matched, and evaluation reached a result |
 | `order` | `ESTABLISHED` only with `checks` = `BOUND` and anchor times that date the commitment strictly before the delivery record; otherwise `NOT_ESTABLISHED` |
 
-On errors the other fields hold their default values. `checks` = `NOT_BOUND` means the commitment
+On errors other than `CHECKS_MISMATCH`, the other fields hold their default values. `checks` = `NOT_BOUND` means the commitment
 names no checks only when `error` is empty; with an error other than `CHECKS_MISMATCH` it says
 nothing about the commitment (`neg-text-changed` commits to checks and reports `NOT_BOUND`). The
 same errors report `pinned` = `false` even when the verifier's copy matches (`neg-text-changed`,
