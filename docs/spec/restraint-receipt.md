@@ -24,7 +24,7 @@ Field definitions:
 |-------|------|-------------|
 | `action_ref` | hex string | The `action_ref` from the pre-execution record — same binding as the three-record trail. Not recomputed; carried forward from the denied action instance. |
 | `decision_id` | string | Opaque identifier for the authorization decision that produced the verdict. Issued by the guardrail or policy engine. |
-| `verdict` | `"denied"` \| `"deferred"` | `denied`: action was blocked; no execution occurred. `deferred`: action is pending further review; execution is suspended. |
+| `verdict` | `"denied"` \| `"deferred"` | The verdict the receipt records. `denied`: a deny verdict was issued for this action. `deferred`: a defer verdict was issued, pending further review. See [Limits](#limits). |
 | `reason_code` | string | The canonical reason code from the verifier output (see `verifier_precedence` in `guardrail-provider-v1.fixture.json`). |
 | `timestamp_ms` | integer | Unix epoch milliseconds at the moment the restraint receipt is emitted. |
 
@@ -33,6 +33,15 @@ Canonicalization: JCS per RFC 8785 (keys sorted, no insignificant whitespace). A
 ## Required fields
 
 All five fields are required. Implementations MUST NOT omit `decision_id` or `reason_code` to reduce payload size — the computable `restraint_receipt_ref` is the integrity anchor for cross-system verification.
+
+## Limits
+
+A restraint receipt records that a deny or defer verdict was reported for an `action_ref`. On its own it does not prove:
+
+- **That the action did not execute**, through this path or another. Nothing in the preimage observes execution.
+- **Who made the decision.** This spec defines no signature: `restraint_receipt_ref` is an unkeyed hash that anyone holding the five values can compute. `decision_id` is opaque, and `audit_checkpoints`, when present, is outside the preimage.
+- **When the decision was made.** `timestamp_ms` is declared by whoever emits the receipt.
+- **That every denial produced a receipt.** The absence of a receipt shows nothing.
 
 ## Relationship to the three-record trail
 
