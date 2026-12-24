@@ -73,7 +73,7 @@ def verify_non_conformant(vector: dict) -> tuple[bool, str]:
 
     submitted = vector.get("submitted_receipt", {})
 
-    # RR-REJECT-002: tampered restraint_receipt_ref
+    # RR-REJECT-002 and RR-REJECT-004: the presented reference does not recompute
     if "expected_restraint_receipt_ref" in vector:
         preimage_fields = {k: submitted[k] for k in REQUIRED_FIELDS if k in submitted}
         recomputed = compute_restraint_receipt_ref(preimage_fields)
@@ -113,35 +113,6 @@ def verify_non_conformant(vector: dict) -> tuple[bool, str]:
                 f"≠ stated {submitted.get('restraint_receipt_ref', '')[:16]}…"
             )
         return False, f"{vid}: FAIL — expected non-conformant verdict but '{verdict}' passed validation"
-
-    # RR-REJECT-004: quiet drift (audit_checkpoints not anchored)
-    if "audit_checkpoints" in submitted and "decision_record" not in vector and "presented_policy_bundle" not in vector:
-        # The invariant: restraint_receipt_ref is computed from 5 core fields only,
-        # but audit_checkpoints declares a verifier surface that isn't anchored.
-        # Verifier detects: the policy binding cannot be verified from the receipt alone.
-        preimage_fields = {k: submitted[k] for k in REQUIRED_FIELDS if k in submitted}
-        missing = REQUIRED_FIELDS - set(preimage_fields.keys())
-        if missing:
-            return False, f"{vid}: FAIL — submitted_receipt missing required fields: {sorted(missing)}"
-        # The verifier CAN recompute the hash but identifies that audit_checkpoints
-        # declares an unanchored verifier surface — quiet drift.
-        recomputed = compute_restraint_receipt_ref(preimage_fields)
-        stated_hash = submitted.get("restraint_receipt_ref", "")
-        if recomputed != stated_hash:
-            return False, (
-                f"{vid}: FAIL — hash mismatch in addition to quiet drift\n"
-                f"  recomputed: {recomputed}\n"
-                f"  stated:     {stated_hash}"
-            )
-        # Hash matches but audit_checkpoints is unanchored — REJECT for quiet drift
-        checkpoints = submitted["audit_checkpoints"]
-        if "policy_bundle" in checkpoints and "verifier_id" in checkpoints:
-            return True, (
-                f"{vid}: PASS — quiet drift detected: "
-                f"audit_checkpoints declares verifier surface (policy_bundle, verifier_id) "
-                f"not anchored in the five-field preimage; verifier surface cannot be confirmed"
-            )
-        return False, f"{vid}: FAIL — expected audit_checkpoints with policy_bundle and verifier_id"
 
     # RR-REJECT-005: policy_bundle digest mismatch
     if "presented_policy_bundle" in vector:
