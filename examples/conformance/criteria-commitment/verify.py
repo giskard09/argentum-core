@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""criteria-commitment: were the executable acceptance checks fixed when the job was created?
+"""criteria-commitment: were the executable acceptance checks fixed before the delivery record?
 
 Offline. Run: python3 verify.py [vectors.json]
 
@@ -92,6 +92,8 @@ def evaluate(bundle, pinned_ref=None, anchors=None):
         if not {"job_id", "text_sha256"} <= set(commitment):
             return _result("MALFORMED")
         if set(record) != {"commitment_ref", "output_sha256"}:
+            return _result("MALFORMED")
+        if not isinstance(commitment["job_id"], str) or commitment["job_id"] == "":
             return _result("MALFORMED")
         c_ref, d_ref = commitment_ref(commitment), delivery_ref(record)
         if not _checks_are_valid(checks):

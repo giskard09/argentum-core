@@ -117,6 +117,17 @@ add("neg-delivery-extra-field", dict(both, delivery=dict(both["delivery"], note=
     error="MALFORMED")
 add("neg-output-not-string", dict(both, output=1), error="MALFORMED")
 
+# Checks, commitment and delivery rewritten and dated again, with no pinned copy: an outside date
+# alone does not catch it.
+redone = job(output=BAD, checks=LOOSE, committed=LOOSE)
+add("everything-rewritten-and-reanchored-LIMIT", redone, times=anchors(redone), checks="BOUND",
+    verdict="PASS", order="ESTABLISHED")
+for vid, job_id in [("neg-empty-job-id", ""), ("neg-job-id-not-string", 1)]:
+    add(vid, dict(both, commitment=dict(both["commitment"], job_id=job_id)), error="MALFORMED")
+
 Path(__file__).with_name("vectors.json").write_text(
-    json.dumps({"profile": "criteria-commitment", "vectors": vectors}, indent=2) + "\n")
+    json.dumps({"profile": "criteria-commitment", "vectors": vectors,
+                "provenance": {"authored_by": "giskard09 (argentum-core)",
+                               "verification_mode": "asserted",
+                               "independently_reproduced_by": []}}, indent=2) + "\n")
 print(len(vectors))

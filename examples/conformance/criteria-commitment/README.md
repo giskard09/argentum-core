@@ -1,4 +1,4 @@
-# criteria-commitment — are the acceptance checks fixed when the job is created?
+# criteria-commitment — were the acceptance checks fixed before the delivery record?
 
 Draft conformance vectors. If a job commits only to the text of its specification, the executable
 checks used to judge the delivery can be replaced and the commitment does not show it.
@@ -15,18 +15,27 @@ checks_sha256  = SHA-256(JCS(checks))
 
 | Result field | Values |
 |--------------|--------|
-| `checks` | `BOUND`, `NOT_BOUND` (the commitment names no checks), `MISMATCH` |
-| `verdict` | `PASS` / `FAIL` of the presented checks, or none when an input does not hold |
-| `pinned` | the verifier's own copy of `commitment_ref` matched |
-| `order` | `ESTABLISHED` only with `checks` = `BOUND` and one outside source dating the commitment strictly before the delivery record; otherwise `NOT_ESTABLISHED` |
+| `checks` | `BOUND`, `NOT_BOUND`, `MISMATCH` |
+| `verdict` | `PASS` / `FAIL` of the presented checks, or none when there is an `error` |
+| `pinned` | `true` when the verifier supplied its own copy of `commitment_ref`, it matched, and evaluation reached a result |
+| `order` | `ESTABLISHED` only with `checks` = `BOUND` and anchor times that date the commitment strictly before the delivery record; otherwise `NOT_ESTABLISHED` |
+
+On errors the other fields hold their default values. `checks` = `NOT_BOUND` means the commitment
+names no checks only when `error` is empty; with an error other than `CHECKS_MISMATCH` it says
+nothing about the commitment (`neg-text-changed` commits to checks and reports `NOT_BOUND`). The
+same errors report `pinned` = `false` even when the verifier's copy matches (`neg-text-changed`,
+`neg-output-changed`).
 
 ## Limits
 
-- Without a `commitment_ref` or a time obtained outside the bundle, someone who rewrites checks,
-  commitment and delivery together passes (vector `everything-rewritten-not-pinned-LIMIT`).
-- `ESTABLISHED` means the commitment existed before the delivery record was dated. It does not show
-  that the work was done after the commitment.
-- It does not show that the checks are good ones, that the commitment was accepted by anyone, or
-  that the anchor source is honest. `anchors` is taken as given by the verifier.
+- Without the verifier's own copy of `commitment_ref`, someone who rewrites checks, commitment and
+  delivery together passes. An outside date does not replace that copy: the rewritten records can be
+  dated again and give `BOUND`, `PASS`, `ESTABLISHED` with `pinned` = `false` (vectors
+  `everything-rewritten-not-pinned-LIMIT` and `everything-rewritten-and-reanchored-LIMIT`).
+- `ESTABLISHED` means the commitment was dated before the delivery record. It does not show that the
+  work was done after the commitment.
+- `anchors` is taken as given. That both times come from one source outside the parties is the job
+  of whoever builds it; the code does not check it.
+- It does not show that the checks are good ones or that anyone accepted the commitment.
 
 Run: `python3 verify.py`
