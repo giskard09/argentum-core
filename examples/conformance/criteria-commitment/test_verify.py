@@ -1,12 +1,16 @@
 import copy
+import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-sys.path.insert(0, str(HERE))
-from verify import evaluate  # noqa: E402
+# Many sets have a verify.py: load this one by path, under its own name.
+_spec = importlib.util.spec_from_file_location("criteria_commitment_verify", HERE / "verify.py")
+_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_module)
+evaluate = _module.evaluate
 
 VECTORS = {v["id"]: v for v in json.loads((HERE / "vectors.json").read_text())["vectors"]}
 JUNK = [None, True, 0, -1, 2**60, "", "x", [], {}, [None], {"op": "x"}, 1.5]
