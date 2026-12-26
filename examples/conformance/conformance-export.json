@@ -1,6 +1,6 @@
 {
   "export_version": "conformance-export-v0-draft",
-  "generated_at": "2026-12-23T11:48:11.000Z",
+  "generated_at": "2026-12-24T21:30:11.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
   "note": "Draft aggregation of every conformance vector set in this repo. Public discovery route and final field-naming convention are deliberately NOT decided here — pending convergence with Kenneives/CTEF (agentgraph.co/.well-known/cte-test-vectors.json pattern, A2A#1628) so the ecosystem doesn't end up with two competing conventions. Each set's `files` map preserves the original vectors.json/fixture.json bytes unmodified.",
@@ -13945,24 +13945,25 @@
             },
             {
               "id": "RR-REJECT-004",
-              "label": "Quiet drift — audit_checkpoints present but verifier surface not anchored",
-              "description": "A receipt carries audit_checkpoints claiming a policy_bundle and verifier_id, but the restraint_receipt_ref was computed without anchoring those claims. The verifier surface that produced the deny/defer decision is declared in the envelope but unverifiable — a verifier cannot confirm which policy governed the decision from the receipt alone. This is the quiet-drift failure mode: the receipt appears complete but the verifier surface is floating.",
+              "label": "Reference computed over audit_checkpoints — outside the five-field preimage",
+              "description": "A receipt carries audit_checkpoints and its restraint_receipt_ref was computed over the five core fields plus audit_checkpoints. The spec fixes the preimage at five fields, so a verifier recomputing the reference obtains a different value and MUST reject.",
               "submitted_receipt": {
                 "action_ref": "10a8adedeb58f8d40a595b654c1a096b096ca0777d231f8eb3d00099cdec837d",
                 "decision_id": "decision-policy-bind-001",
                 "reason_code": "policy_binding_required",
                 "timestamp_ms": 1750849200000,
                 "verdict": "deferred",
-                "restraint_receipt_ref": "571e287b00886831ce3d50233319e7dcf82e24098bd0464c55ad5f30a519c4a4",
+                "restraint_receipt_ref": "8aee86eba4c72b6b2d54728a829349f9e6234d1d09257b0b6baf8c24cc917e2e",
                 "audit_checkpoints": {
                   "verifier_id": "policy-verifier-01.mycelium.io",
                   "policy_bundle": "sha256:9f4d2c1a8b3e7f6d5c0a2b9e4f8d1c7a3b6e9d2f5c8a1b4e7f0c3a6d9f2e5b8",
                   "checkpoint_ts_ms": 1750849201000
                 }
               },
-              "invariant_violated": "The verifier surface (policy_bundle, verifier_id) is declared in the envelope but is not anchored in the restraint_receipt_ref preimage. A verifier cannot prove which policy governed the decision. Per the restraint-receipt-v1 invariant: a terminal receipt cannot be interpreted independently from the verifier surface that produced the decision.",
+              "expected_restraint_receipt_ref": "571e287b00886831ce3d50233319e7dcf82e24098bd0464c55ad5f30a519c4a4",
+              "invariant_violated": "restraint_receipt_ref must be computed from the five core fields only; audit_checkpoints is an envelope field.",
               "conformant": false,
-              "verifier_outcome": "REJECT — audit_checkpoints declares a verifier surface that is not anchored in the five-field preimage; the policy binding cannot be verified from the receipt alone"
+              "verifier_outcome": "REJECT — recomputed reference does not match the presented one"
             },
             {
               "id": "RR-REJECT-005",
