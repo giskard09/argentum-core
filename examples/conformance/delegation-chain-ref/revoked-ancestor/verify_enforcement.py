@@ -18,8 +18,9 @@ runner checks that explicitly for every case.
 Targets (docs/spec/revocation-ref.md): revoked_delegation_ref is matched against
 hops[i].delegation_ref. revoked_action_ref names a trail action, so it reaches a
 hop only through action_delegations, the {action_ref: delegation_ref} pairs the
-caller takes from trail records it trusts (invariant 3). Without that pair it
-matches no hop. The vectors of this directory predate revoked_delegation_ref and
+caller takes from trail records it trusts (invariant 3). A revocation that names
+only an action and has no such pair cannot be placed in the chain, so
+enforcement refuses with unresolved_revocation_target instead of ignoring it. The vectors of this directory predate revoked_delegation_ref and
 carry a delegation_ref in revoked_action_ref; their runner opts into that reading
 with action_ref_as_delegation_ref=True, which the spec does not define.
 
@@ -56,6 +57,15 @@ def revoked_ancestor_indices(hops: list[dict], revocations: list[dict],
     return [i for i, hop in enumerate(hops) if hop["delegation_ref"] in revoked_refs]
 
 
+def unresolved_action_targets(revocations: list[dict],
+                              action_delegations: dict[str, str] | None) -> list[str]:
+    return [r["revoked_action_ref"] for r in revocations
+            if r.get("version") == "revocation-ref-v1"
+            and "revoked_action_ref" in r
+            and "revoked_delegation_ref" not in r
+            and r["revoked_action_ref"] not in (action_delegations or {})]
+
+
 def enforce_7_5(chain: dict, revocations: list[dict],
                 action_delegations: dict[str, str] | None = None,
                 action_ref_as_delegation_ref: bool = False) -> tuple[bool, list[str]]:
@@ -67,10 +77,15 @@ def enforce_7_5(chain: dict, revocations: list[dict],
     hops = chain["hops"]
     ancestors = revoked_ancestor_indices(hops, revocations, action_delegations,
                                          action_ref_as_delegation_ref)
+    unresolved = [] if action_ref_as_delegation_ref else [
+        f"unresolved_revocation_target: revoked_action_ref={target} has no action_delegations "
+        f"entry, so it cannot be told whether it revokes a hop of this chain"
+        for target in unresolved_action_targets(revocations, action_delegations)
+    ]
     if not ancestors:
-        return True, []
+        return not unresolved, unresolved
     first = ancestors[0]
-    failures = []
+    failures = unresolved
     for i in range(first + 1, len(hops)):
         failures.append(
             f"descendant_of_revoked_ancestor at hop {i}: hops[{first}] "

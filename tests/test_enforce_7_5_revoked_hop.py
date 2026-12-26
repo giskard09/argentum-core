@@ -71,7 +71,15 @@ def test_other_version_is_ignored(field):
     assert enforce(1, field, "ref-0", version="other") == (True, [])
 
 
-def test_action_ref_is_not_read_as_a_delegation_ref():
+def test_action_ref_without_its_delegation_is_refused_as_unresolved():
     stand_in = [{"version": "revocation-ref-v1", "revoked_action_ref": "ref-0"}]
-    assert enforce_7_5(chain(1), stand_in) == (True, [])
-    assert not enforce_7_5(chain(1), stand_in, action_ref_as_delegation_ref=True)[0]
+    ok, failures = enforce_7_5(chain(1), stand_in)
+    assert not ok
+    assert [f.split(":")[0] for f in failures] == ["unresolved_revocation_target"]
+    legacy = enforce_7_5(chain(1), stand_in, action_ref_as_delegation_ref=True)[1]
+    assert [f.split(":")[0] for f in legacy] == ["leaf_action_under_revoked_delegation"]
+
+
+def test_resolved_action_under_another_delegation_does_not_block():
+    other = [{"version": "revocation-ref-v1", "revoked_action_ref": "action-x"}]
+    assert enforce_7_5(chain(1), other, action_delegations={"action-x": "ref-9"}) == (True, [])
