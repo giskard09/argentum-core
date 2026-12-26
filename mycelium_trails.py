@@ -238,7 +238,7 @@ def record_trail(
     """Graba un trail. Retorna trail_id o None si cae por rate limit o input invalido.
 
     Precondicion: la firma Ed25519 ya fue verificada por el caller.
-    skip_monthly_limit: True cuando el caller ya consumió un crédito PAYG — omite el check mensual Free.
+    skip_monthly_limit: True cuando el caller ya consumió un crédito PAYG — omite el check mensual Free. El limite diario se quita aparte, con rate_limit_cap=0.
     parent_trail_id: ID del trail que generó éste (None si es raíz).
     root_trail_id:   ID del trail origen de la cadena (None si es raíz).
     negotiation_ref: SHA-256 hex del artefacto de negociación previo (opcional). No entra en el preimage de action_ref.
