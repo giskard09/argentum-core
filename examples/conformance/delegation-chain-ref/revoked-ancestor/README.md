@@ -55,7 +55,10 @@ mid-chain (see the note on `revoked_action_ref` below).
 `revoked_action_ref` directly at `hops[1].delegation_ref` — the delegation
 grant itself, not an action that consumed it — because
 `delegation-chain-ref.md` does not yet define what an ancestor-in-a-chain
-revocation event should reference. That is a separate, still-open modeling
+revocation event should reference. The spec has since added
+`revoked_delegation_ref`; `verify_enforcement.py` reads `revoked_action_ref` as a
+`delegation_ref` only for these vectors, through an explicit option. That was a
+separate modeling
 question from the one this vector demonstrates: regardless of what
 `revoked_action_ref` points at, the chain verifier does not look at it.
 
