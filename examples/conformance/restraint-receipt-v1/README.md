@@ -27,14 +27,12 @@ non-conformant.
 | Vector | Description |
 |--------|-------------|
 | RR-ACCEPT-003 | `audit_checkpoints` in the envelope; the reference recomputes from the five fields |
-| RR-REJECT-004 | Rejected because `audit_checkpoints` declares a verifier surface the reference does not cover (see below) |
+| RR-REJECT-004 | Reference computed over `audit_checkpoints`; it does not recompute from the five fields |
 | RR-REJECT-005 | `policy_bundle` digest does not match the presented bundle |
 | RR-REJECT-006 | `verifier_id` does not match the one in the decision record |
 
-**Known inconsistency.** RR-REJECT-004 and RR-ACCEPT-003 have the same shape: `audit_checkpoints`
-with `verifier_id` and `policy_bundle`, outside the preimage, and a reference computed from the five
-fields. One is marked conformant and the other is not. The spec does not require rejecting that
-shape. The vectors are left as published.
+**Changed 2026-12-24.** RR-REJECT-004 used to reject the same shape RR-ACCEPT-003 accepts. It is now
+a receipt whose reference was computed over `audit_checkpoints`, which does not recompute.
 
 ## Spec
 
