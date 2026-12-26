@@ -3574,7 +3574,8 @@ async def nexus_trail(request: Request):
         delegation_ref=payment_hash or None,  # payment_hash externo NEXUS
         negotiation_ref=negotiation_ref,
         negotiation_ref_status=negotiation_ref_status,
-        skip_monthly_limit=payg_consumed,
+        # a trail paid with credit has no daily or monthly limit (0 = no cap)
+        rate_limit_cap=0 if payg_consumed else mycelium_trails.RATE_LIMIT_DEFAULT,
         origin=origin_val,
     )
 
@@ -3630,7 +3631,7 @@ async def nexus_trail(request: Request):
 
     if trail_id is None:
         if payg_consumed:
-            # Refund the credit — record_trail failed for another reason (daily cap, invalid input)
+            # Refund the credit — record_trail failed for another reason (invalid input)
             mycelium_trails.topup_payg(TRAILS_DB, payg_account["api_key"], 1)
         used_month = mycelium_trails.count_trails_this_month(TRAILS_DB, agent_id)
         if used_month >= mycelium_trails.MONTHLY_LIMIT_FREE:
