@@ -3631,7 +3631,7 @@ async def nexus_trail(request: Request):
 
     if trail_id is None:
         if payg_consumed:
-            # Refund the credit — record_trail failed for another reason (invalid input or storage error)
+            # Refund the credit — record_trail failed for another reason (invalid input)
             mycelium_trails.topup_payg(TRAILS_DB, payg_account["api_key"], 1)
         used_month = mycelium_trails.count_trails_this_month(TRAILS_DB, agent_id)
         if used_month >= mycelium_trails.MONTHLY_LIMIT_FREE:
