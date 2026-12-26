@@ -562,12 +562,26 @@ evaluation events.
 | `decision_ts` | integer | Epoch-millisecond timestamp of the authorization decision. |
 | `policy_id` | string | Identifier of the policy or ruleset in force at the moment of authorization. |
 
+### What `policy_id` binds
+
+`authorization_ref` commits to the string in `policy_id`, not to the rules behind it. If
+the rules change and the identifier does not, `authorization_ref` is the same and the
+fourth check still passes. `counterparty_policy_hash` and `policy_version` are optional
+and outside this preimage, so they do not close this gap.
+
+A producer that needs the decision bound to specific rules SHOULD put a content digest
+inside the identifier: `<name>@sha256:<64 lowercase hex>`, computed over the exact bytes
+of the policy document that was evaluated. A verifier holding those bytes recomputes the
+digest and compares. A verifier without them MUST NOT report the policy content as
+verified. A `policy_id` without a digest remains valid and binds the name only. The
+derivation above does not change.
+
 ### Invariants
 
 **1. `action_ref` is embedded in the preimage.**
 The authorization decision is bound to the specific action instance. A verifier can confirm
 that the decision was not reused across action instances — if `action_ref` differs, the
-`authorization_ref` derived from the same policy snapshot will also differ.
+`authorization_ref` derived with the same `policy_id` will also differ.
 
 **2. Recomputable without operator cooperation.**
 Any verifier holding the four decision record fields (`action_ref`, `authorized_scope`,
