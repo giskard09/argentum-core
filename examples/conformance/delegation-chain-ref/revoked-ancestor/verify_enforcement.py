@@ -7,16 +7,19 @@ Two verdict models over the same chain:
              This is the default model documented in docs/spec/delegation-chain-ref.md.
   7.5      — structural verdict AND enforcement. A relying party that knows a
              hop is revoked treats every descendant hop, and the leaf action
-             executed under it, as invalid (AAE-02 §7.5).
+             executed under it, as invalid (AAE-02 §7.5). A leaf action
+             executed directly under the revoked hop, by its own delegatee,
+             is invalid too.
 
 The enforcement layer is a separate function (enforce_7_5). It does not change
 verify_vector, so the structural verdict is identical under both models. The
 runner checks that explicitly for every case.
 
-Open modeling point, carried from revoked-ancestor/README.md: revoked_action_ref
-is matched against hops[i].delegation_ref, the same convention the existing
-vector uses. A revocation_ref schema that targets delegation_ref directly
-(revoked_delegation_ref) is not implemented here.
+Targets: revoked_delegation_ref (docs/spec/revocation-ref.md) is matched against
+hops[i].delegation_ref. revoked_action_ref is also matched against it, a
+stand-in kept for the vectors of this directory, which predate that field; the
+spec says the two targets are not interchangeable, so new revocations should
+carry revoked_delegation_ref.
 
 Reproducible output: the report is deterministic and its sha256 is printed last.
 Exit code is 0 only if every case matches its declared expectation.
@@ -35,9 +38,11 @@ MODELS = ("default", "7.5")
 
 def revoked_ancestor_indices(hops: list[dict], revocations: list[dict]) -> list[int]:
     revoked_refs = {
-        r["revoked_action_ref"]
+        r[field]
         for r in revocations
-        if r.get("version") == "revocation-ref-v1" and "revoked_action_ref" in r
+        if r.get("version") == "revocation-ref-v1"
+        for field in ("revoked_delegation_ref", "revoked_action_ref")
+        if field in r
     }
     return [i for i, hop in enumerate(hops) if hop["delegation_ref"] in revoked_refs]
 
@@ -65,6 +70,11 @@ def enforce_7_5(chain: dict, revocations: list[dict]) -> tuple[bool, list[str]]:
         failures.append(
             f"leaf_action_under_revoked_ancestor: the leaf action executes under hops[-1] "
             f"({hops[-1]['delegatee']!r}), a descendant of revoked hops[{first}]; invalid per AAE-02 §7.5"
+        )
+    if first == len(hops) - 1:
+        failures.append(
+            f"leaf_action_under_revoked_delegation: the leaf action executes under hops[{first}] "
+            f"(delegation_ref={hops[first]['delegation_ref']}), which is known revoked"
         )
     return len(failures) == 0, failures
 
