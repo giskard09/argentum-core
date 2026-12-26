@@ -18,8 +18,9 @@ runner checks that explicitly for every case.
 Targets (docs/spec/revocation-ref.md): revoked_delegation_ref is matched against
 hops[i].delegation_ref. revoked_action_ref names a trail action, so it reaches a
 hop only through action_delegations, the {action_ref: delegation_ref} pairs the
-caller takes from trail records it trusts (invariant 3). A revocation that names
-only an action and has no such pair cannot be placed in the chain, so
+caller takes from trail records it trusts (invariant 3). A revoked_action_ref
+with no such pair cannot be placed in the chain, even if the same artifact also
+names a delegation (the spec gives neither target precedence), so
 enforcement refuses with unresolved_revocation_target instead of ignoring it. The vectors of this directory predate revoked_delegation_ref and
 carry a delegation_ref in revoked_action_ref; their runner opts into that reading
 with action_ref_as_delegation_ref=True, which the spec does not define.
@@ -62,7 +63,6 @@ def unresolved_action_targets(revocations: list[dict],
     return [r["revoked_action_ref"] for r in revocations
             if r.get("version") == "revocation-ref-v1"
             and "revoked_action_ref" in r
-            and "revoked_delegation_ref" not in r
             and r["revoked_action_ref"] not in (action_delegations or {})]
 
 

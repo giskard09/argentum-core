@@ -83,3 +83,11 @@ def test_action_ref_without_its_delegation_is_refused_as_unresolved():
 def test_resolved_action_under_another_delegation_does_not_block():
     other = [{"version": "revocation-ref-v1", "revoked_action_ref": "action-x"}]
     assert enforce_7_5(chain(1), other, action_delegations={"action-x": "ref-9"}) == (True, [])
+
+
+def test_unmapped_action_is_unresolved_even_with_an_off_chain_delegation_ref():
+    both = [{"version": "revocation-ref-v1", "revoked_delegation_ref": "ref-9",
+             "revoked_action_ref": "action-x"}]
+    ok, failures = enforce_7_5(chain(1), both)
+    assert not ok
+    assert [f.split(":")[0] for f in failures] == ["unresolved_revocation_target"]
