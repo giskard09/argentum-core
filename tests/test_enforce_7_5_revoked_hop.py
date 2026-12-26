@@ -29,8 +29,9 @@ finally:
     else:
         sys.modules["verify"] = _previous
 
-FIELDS = ("revoked_delegation_ref", "revoked_action_ref")
 NAMES = ("user", "a", "b", "c")
+# How a revocation can name hop 1 or hop 0, and what the caller must supply.
+FIELDS = ("revoked_delegation_ref", "revoked_action_ref")
 
 
 def chain(depth):
@@ -38,29 +39,39 @@ def chain(depth):
                      for i in range(depth)]}
 
 
-def revocation(field, target):
-    return {"version": "revocation-ref-v1", field: target}
+def enforce(depth, field, hop_ref, version="revocation-ref-v1"):
+    if field == "revoked_delegation_ref":
+        return enforce_7_5(chain(depth), [{"version": version, field: hop_ref}])
+    revocation = {"version": version, field: f"action-under-{hop_ref}"}
+    return enforce_7_5(chain(depth), [revocation],
+                       action_delegations={f"action-under-{hop_ref}": hop_ref})
 
 
 @pytest.mark.parametrize("field", FIELDS)
 def test_revoked_delegatee_cannot_act(field):
-    ok, failures = enforce_7_5(chain(2), [revocation(field, "ref-1")])
+    ok, failures = enforce(2, field, "ref-1")
     assert not ok
     assert failures[0].startswith("leaf_action_under_revoked_delegation")
 
 
 @pytest.mark.parametrize("field", FIELDS)
 def test_descendant_of_revoked_hop_cannot_act(field):
-    ok, failures = enforce_7_5(chain(3), [revocation(field, "ref-1")])
+    ok, failures = enforce(3, field, "ref-1")
     assert not ok
     assert failures[0].startswith("descendant_of_revoked_ancestor")
 
 
 @pytest.mark.parametrize("field", FIELDS)
 def test_delegator_keeps_its_own_authority(field):
-    assert enforce_7_5(chain(1), [revocation(field, "ref-1")]) == (True, [])
+    assert enforce(1, field, "ref-1") == (True, [])
 
 
-def test_other_version_is_ignored():
-    other = {"version": "other", "revoked_delegation_ref": "ref-0"}
-    assert enforce_7_5(chain(1), [other]) == (True, [])
+@pytest.mark.parametrize("field", FIELDS)
+def test_other_version_is_ignored(field):
+    assert enforce(1, field, "ref-0", version="other") == (True, [])
+
+
+def test_action_ref_is_not_read_as_a_delegation_ref():
+    stand_in = [{"version": "revocation-ref-v1", "revoked_action_ref": "ref-0"}]
+    assert enforce_7_5(chain(1), stand_in) == (True, [])
+    assert not enforce_7_5(chain(1), stand_in, action_ref_as_delegation_ref=True)[0]
