@@ -580,7 +580,7 @@ same authorization decision — not a different decision window, not a stale sna
 field is the binding link across the trail.
 
 **4. The fourth verifier check.**
-A conformant verifier runs four independent checks across the three-record trail:
+A conformant verifier runs five independent checks across the three-record trail:
 
 | Check | Fields compared |
 |-------|----------------|
@@ -588,10 +588,18 @@ A conformant verifier runs four independent checks across the three-record trail
 | Same proposed payload | `original_args_digest` in pre-execution (verifier-recomputed from disclosed args) |
 | Same dispatched payload | `effective_args_digest` in pre-execution == effective args digest verifier-recomputed from receipt context |
 | **Same authorization decision** | **`authorization_ref` in pre-execution == `authorization_ref` in receipt** |
+| Dispatched matches proposed | `effective_args_digest` == `original_args_digest`, or the pre-execution record declares a guardrail revision (`revised: true`); a record with `revised: true` and equal digests is rejected |
 
 A trail that passes the first three checks but fails the fourth proves that execution
 proceeded under a different approval than the one recorded in the pre-execution entry —
 the authorization binding is broken.
+
+The fifth check covers a change made before the pre-execution record is written: the two
+payload checks above compare each digest with its own disclosed args, not with each other.
+`revised` is declared by whoever writes the pre-execution record, and `authorization_ref`
+covers neither the args nor the decision outcome. Passing the fifth check therefore does
+not show that a revision was authorized. `examples/conformance/verify_guardrail_provider.py`
+runs these checks against the fixture below.
 
 ### Conformance example (byte-verified)
 
