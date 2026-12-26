@@ -7,16 +7,23 @@ Two verdict models over the same chain:
              This is the default model documented in docs/spec/delegation-chain-ref.md.
   7.5      — structural verdict AND enforcement. A relying party that knows a
              hop is revoked treats every descendant hop, and the leaf action
-             executed under it, as invalid (AAE-02 §7.5).
+             executed under it, as invalid (AAE-02 §7.5). A leaf action
+             executed directly under the revoked hop, by its own delegatee,
+             is invalid too.
 
 The enforcement layer is a separate function (enforce_7_5). It does not change
 verify_vector, so the structural verdict is identical under both models. The
 runner checks that explicitly for every case.
 
-Open modeling point, carried from revoked-ancestor/README.md: revoked_action_ref
-is matched against hops[i].delegation_ref, the same convention the existing
-vector uses. A revocation_ref schema that targets delegation_ref directly
-(revoked_delegation_ref) is not implemented here.
+Targets (docs/spec/revocation-ref.md): revoked_delegation_ref is matched against
+hops[i].delegation_ref. revoked_action_ref names a trail action, so it reaches a
+hop only through action_delegations, the {action_ref: delegation_ref} pairs the
+caller takes from trail records it trusts (invariant 3). A revoked_action_ref
+with no such pair cannot be placed in the chain, even if the same artifact also
+names a delegation (the spec gives neither target precedence), so
+enforcement refuses with unresolved_revocation_target instead of ignoring it. The vectors of this directory predate revoked_delegation_ref and
+carry a delegation_ref in revoked_action_ref; their runner opts into that reading
+with action_ref_as_delegation_ref=True, which the spec does not define.
 
 Reproducible output: the report is deterministic and its sha256 is printed last.
 Exit code is 0 only if every case matches its declared expectation.
@@ -33,27 +40,63 @@ BASE = Path(__file__).parent
 MODELS = ("default", "7.5")
 
 
-def revoked_ancestor_indices(hops: list[dict], revocations: list[dict]) -> list[int]:
-    revoked_refs = {
-        r["revoked_action_ref"]
-        for r in revocations
-        if r.get("version") == "revocation-ref-v1" and "revoked_action_ref" in r
-    }
+def revoked_ancestor_indices(hops: list[dict], revocations: list[dict],
+                             action_delegations: dict[str, str] | None = None,
+                             action_ref_as_delegation_ref: bool = False) -> list[int]:
+    revoked_refs = set()
+    for r in revocations:
+        if r.get("version") != "revocation-ref-v1":
+            continue
+        if "revoked_delegation_ref" in r:
+            revoked_refs.add(r["revoked_delegation_ref"])
+        if "revoked_action_ref" in r:
+            target = r["revoked_action_ref"]
+            if target in (action_delegations or {}):
+                revoked_refs.add(action_delegations[target])
+            if action_ref_as_delegation_ref:
+                revoked_refs.add(target)
     return [i for i, hop in enumerate(hops) if hop["delegation_ref"] in revoked_refs]
 
 
-def enforce_7_5(chain: dict, revocations: list[dict]) -> tuple[bool, list[str]]:
+def unresolved_action_targets(revocations: list[dict],
+                              action_delegations: dict[str, str] | None) -> list[str]:
+    return [r["revoked_action_ref"] for r in revocations
+            if r.get("version") == "revocation-ref-v1"
+            and "revoked_action_ref" in r
+            and not (action_delegations or {}).get(r["revoked_action_ref"])]
+
+
+def has_no_target(revocation: dict) -> bool:
+    return (revocation.get("version") == "revocation-ref-v1"
+            and not revocation.get("revoked_delegation_ref")
+            and not revocation.get("revoked_action_ref"))
+
+
+def enforce_7_5(chain: dict, revocations: list[dict],
+                action_delegations: dict[str, str] | None = None,
+                action_ref_as_delegation_ref: bool = False) -> tuple[bool, list[str]]:
     """AAE-02 §7.5: descendants of a known-revoked hop are invalid.
 
     Judged only on revocations the relying party already knows. No time test is
     applied: §7.5 says "already knows", not "revoked before action".
     """
     hops = chain["hops"]
-    ancestors = revoked_ancestor_indices(hops, revocations)
+    ancestors = revoked_ancestor_indices(hops, revocations, action_delegations,
+                                         action_ref_as_delegation_ref)
+    unresolved = [] if action_ref_as_delegation_ref else [
+        f"unresolved_revocation_target: revoked_action_ref={target} has no action_delegations "
+        f"entry, so it cannot be told whether it revokes a hop of this chain"
+        for target in unresolved_action_targets(revocations, action_delegations)
+    ]
+    unresolved += [
+        "unresolved_revocation_target: the revocation names neither revoked_delegation_ref "
+        "nor revoked_action_ref"
+        for r in revocations if has_no_target(r)
+    ]
     if not ancestors:
-        return True, []
+        return not unresolved, unresolved
     first = ancestors[0]
-    failures = []
+    failures = unresolved
     for i in range(first + 1, len(hops)):
         failures.append(
             f"descendant_of_revoked_ancestor at hop {i}: hops[{first}] "
@@ -66,6 +109,11 @@ def enforce_7_5(chain: dict, revocations: list[dict]) -> tuple[bool, list[str]]:
             f"leaf_action_under_revoked_ancestor: the leaf action executes under hops[-1] "
             f"({hops[-1]['delegatee']!r}), a descendant of revoked hops[{first}]; invalid per AAE-02 §7.5"
         )
+    if first == len(hops) - 1:
+        failures.append(
+            f"leaf_action_under_revoked_delegation: the leaf action executes under hops[{first}] "
+            f"(delegation_ref={hops[first]['delegation_ref']}), which is known revoked"
+        )
     return len(failures) == 0, failures
 
 
@@ -75,7 +123,8 @@ def verdict(vector: dict, revocations: list[dict], model: str) -> tuple[bool, li
     if model == "default":
         return structural_ok, structural_failures, structural_ok
     if model == "7.5":
-        enforced_ok, enforced_failures = enforce_7_5(vector["chain_artifact"], revocations)
+        enforced_ok, enforced_failures = enforce_7_5(vector["chain_artifact"], revocations,
+                                                     action_ref_as_delegation_ref=True)
         return structural_ok and enforced_ok, structural_failures + enforced_failures, structural_ok
     raise ValueError(f"unknown model {model!r}")
 

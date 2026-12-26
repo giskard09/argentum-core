@@ -50,7 +50,7 @@ What is NOT carried over, by design (declared here once, not per-vector):
     revocation_responses reports a boolean (`revoked: true`) with no
     timestamp. enforce_7_5() (verify_enforcement.py) does not read
     revoked_at for its decision -- it only tests membership of
-    revoked_action_ref -- so this is inert for the verdict, but a
+    revoked_delegation_ref -- so this is inert for the verdict, but a
     revocation-ref-v1 object conventionally carries one. We use the
     vector's own `context.current_time` as a stand-in and say so; it is
     not data MoltyCel supplied.
@@ -180,7 +180,7 @@ def translate_vector_11(source: dict) -> dict:
     assert revoked, "translation assumes vector 11's root AAE is reported revoked"
     revocation_artifact = {
         "version": "revocation-ref-v1",
-        "revoked_action_ref": hop0["delegation_ref"],
+        "revoked_delegation_ref": hop0["delegation_ref"],
         "scope": hop0["scope"],
         "revoked_at": normalize_timestamp(context["current_time"]),  # stand-in, see docstring
         "reason": "aae_revocation_responses_reported_revoked_true",
