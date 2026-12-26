@@ -63,7 +63,13 @@ def unresolved_action_targets(revocations: list[dict],
     return [r["revoked_action_ref"] for r in revocations
             if r.get("version") == "revocation-ref-v1"
             and "revoked_action_ref" in r
-            and r["revoked_action_ref"] not in (action_delegations or {})]
+            and not (action_delegations or {}).get(r["revoked_action_ref"])]
+
+
+def has_no_target(revocation: dict) -> bool:
+    return (revocation.get("version") == "revocation-ref-v1"
+            and not revocation.get("revoked_delegation_ref")
+            and not revocation.get("revoked_action_ref"))
 
 
 def enforce_7_5(chain: dict, revocations: list[dict],
@@ -81,6 +87,11 @@ def enforce_7_5(chain: dict, revocations: list[dict],
         f"unresolved_revocation_target: revoked_action_ref={target} has no action_delegations "
         f"entry, so it cannot be told whether it revokes a hop of this chain"
         for target in unresolved_action_targets(revocations, action_delegations)
+    ]
+    unresolved += [
+        "unresolved_revocation_target: the revocation names neither revoked_delegation_ref "
+        "nor revoked_action_ref"
+        for r in revocations if has_no_target(r)
     ]
     if not ancestors:
         return not unresolved, unresolved

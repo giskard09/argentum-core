@@ -91,3 +91,18 @@ def test_unmapped_action_is_unresolved_even_with_an_off_chain_delegation_ref():
     ok, failures = enforce_7_5(chain(1), both)
     assert not ok
     assert [f.split(":")[0] for f in failures] == ["unresolved_revocation_target"]
+
+
+@pytest.mark.parametrize("delegation", [None, ""])
+def test_action_mapped_to_no_delegation_is_unresolved(delegation):
+    revocation = [{"version": "revocation-ref-v1", "revoked_action_ref": "action-x"}]
+    ok, failures = enforce_7_5(chain(1), revocation, action_delegations={"action-x": delegation})
+    assert not ok
+    assert [f.split(":")[0] for f in failures] == ["unresolved_revocation_target"]
+
+
+@pytest.mark.parametrize("extra", [{}, {"revoked_delegation_ref": None}, {"revoked_action_ref": ""}])
+def test_revocation_without_a_target_is_refused(extra):
+    ok, failures = enforce_7_5(chain(1), [{"version": "revocation-ref-v1", **extra}])
+    assert not ok
+    assert all(f.startswith("unresolved_revocation_target") for f in failures)
