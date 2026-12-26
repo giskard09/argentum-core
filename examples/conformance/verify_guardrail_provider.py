@@ -6,7 +6,9 @@ docs/spec/action-ref.md. Exit 0 only if every case below scores as declared.
 
 Not checked here: the decision time window and the live policy snapshot
 (verifier_precedence steps 3 and 5, and so the reason codes of NEG-4). The
-fixture states no window and carries no live policy to compare against.
+fixture states no window and carries no live policy to compare against. A decision record
+without `outcome` is read as `allow` (POS-1 has none), and the arguments of POS-1 are not
+checked.
 
 Limit: `revised` is declared by whoever writes the pre-execution record. A
 record that sets it passes; this does not show the revision was authorized.
