@@ -31,8 +31,11 @@ reported failure_mode:
                              attempt_id/result_id values already established
                              elsewhere in the fixture).
   2. chain_integrity      — decision_id's preimage.action_ref matches the
-                             envelope's action_ref; result_id's preimage.
-                             attempt_id matches the envelope's attempt_id.
+                             envelope's action_ref, or its effective_action_ref
+                             when both action preimages are supplied, recompute
+                             and share actor_id and scope (v1.6); result_id's
+                             preimage.attempt_id matches the envelope's
+                             attempt_id.
                              (NOT proof_ref -- despite the spec's invariant-2
                              prose mentioning it, the fixture's own vectors
                              demonstrate proof_ref binding is exclusively
@@ -58,7 +61,10 @@ reported failure_mode:
   5. proof_binding        — if proof_ref is present and its preimage is
                              supplied, its preimage.attempt_id must match the
                              envelope's attempt_id (not a rewrite's).
-  6. effective_call_binding — the action_ref actually dispatched (the
+  6. effective_call_binding — (v1.6: for a rewritten call the attempt preimage
+                             is also required; it must recompute, name one of
+                             the envelope's two action refs, and be no earlier
+                             than the decision.) The action_ref actually dispatched (the
                              envelope's effective_action_ref if present,
                              otherwise action_ref itself) must be covered by
                              a decision: decision_id's preimage.action_ref
@@ -230,7 +236,18 @@ def verify_vector(vector: dict) -> tuple[bool, list[str], dict]:
     chain_ok = True
     if decision_pre is not None:
         chain_checked = True
-        if "decision_id" in malformed_refs or decision_pre.get("action_ref") != env.get("action_ref"):
+        # Under a rewrite the covering decision names the effective ref, not
+        # the original one (invariant 6 decides whether it names the right one).
+        # The effective ref counts only if it is shown to be a rewrite of the
+        # original: both preimages supplied and recomputing, same actor and scope.
+        proposed_refs = {env.get("action_ref")}
+        pair = [preimages.get(k) for k in ("action_ref", "effective_action_ref")]
+        if all(
+            p is not None and k not in malformed_refs and recompute(p) == env.get(k)
+            for k, p in zip(("action_ref", "effective_action_ref"), pair)
+        ) and all(pair[0][f] == pair[1][f] for f in ("actor_id", "scope")):
+            proposed_refs.add(env.get("effective_action_ref"))
+        if "decision_id" in malformed_refs or decision_pre.get("action_ref") not in proposed_refs:
             chain_ok = False
     result_pre = preimages.get("result_id")
     if result_pre is not None:
@@ -272,7 +289,20 @@ def verify_vector(vector: dict) -> tuple[bool, list[str], dict]:
         if decision_pre is not None and "policy_expires_ms" in decision_pre:
             if decision_pre["policy_expires_ms"] < decision_pre.get("ts_ms", 0):
                 policy_ok = False
-        eff_ok = canonical_ok and decision_covers and policy_ok
+        # A rewritten call also needs its permit to exist no later than the
+        # attempt that dispatched it, shown by the attempt preimage.
+        in_time = True
+        if env.get("effective_action_ref") not in (None, env.get("action_ref")):
+            attempt_pre = preimages.get("attempt_id")
+            in_time = (
+                decision_pre is not None
+                and attempt_pre is not None
+                and "attempt_id" not in malformed_refs
+                and recompute(attempt_pre) == env.get("attempt_id")
+                and attempt_pre.get("action_ref") in (env.get("action_ref"), env.get("effective_action_ref"))
+                and decision_pre.get("ts_ms", 0) <= attempt_pre["ts_ms"]
+            )
+        eff_ok = canonical_ok and decision_covers and policy_ok and in_time
         _check("effective_call_binding", eff_ok, declared, computed, failures)
 
     # 7. post_commit_consistency (v1.1, additive) -- exempt when absent.

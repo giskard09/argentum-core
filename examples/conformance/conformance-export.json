@@ -1,6 +1,6 @@
 {
   "export_version": "conformance-export-v0-draft",
-  "generated_at": "2026-12-26T23:21:03.000Z",
+  "generated_at": "2026-12-29T15:56:34.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
   "note": "Draft aggregation of every conformance vector set in this repo. Public discovery route and final field-naming convention are deliberately NOT decided here — pending convergence with Kenneives/CTEF (agentgraph.co/.well-known/cte-test-vectors.json pattern, A2A#1628) so the ecosystem doesn't end up with two competing conventions. Each set's `files` map preserves the original vectors.json/fixture.json bytes unmodified.",
@@ -8188,7 +8188,7 @@
         "vectors.json": {
           "spec_version": "execution-join-ref-v1.2",
           "description": "Conformance vectors for execution-join-ref-v1. Five invariants are separately recomputable: canonical_envelope, chain_integrity, no_duplicate_attempt, result_uniqueness, proof_binding. A sixth invariant checks effective_call_binding: the dispatched call must bind to the same action_ref the guardrail decided on. Anchoring is optional and not required for any vector here. A verifier that only checks chain_integrity will silently pass DUPLICATE_ATTEMPT, RESULT_ID_CONFLICT, and EFFECTIVE_CALL_REBINDING_FAILED. v1.1 (additive) adds a seventh invariant, post_commit_consistency, and failure code POST_COMMIT_DIVERGENCE: a later observation of committed output diverging from output_hash, checked independently of and without retroactively affecting the other six invariants. A verifier that has no concept of post-commit observation will silently pass post-commit-divergence-001 as fully conformant forever, with no way to ever detect the divergence. v1.2 (additive) adds an optional, informational dataset_sha256 field to post_commit_observation (ogasurfproject-jpg/horizon-shield#51, 2026-10-18) -- it does not change the post_commit_consistency rule and no vector here is required to carry it; see examples/conformance/execution-join-ref/horizon-shield-pilot-case-e/ for a worked example that does.",
-          "chain_rule": "decision_id preimage must include action_ref. result_id preimage must include attempt_id. proof_ref preimage (if present) must include this attempt_id, not a rewrite's.",
+          "chain_rule": "decision_id preimage must include action_ref, or effective_action_ref under the conditions of invariant 2. result_id preimage must include attempt_id. proof_ref preimage (if present) must include this attempt_id, not a rewrite's.",
           "canonicalization_note": "decision evidence preimage must include canonicalization_profile_id. The value is SHA-256(JCS(profile_doc)) — content-addressed. Verifier resolves the id against profiles/ before comparing any digest. Absent or unsupported profile must return a failure code distinct from DIGEST_MISMATCH.",
           "profile_registry": "profiles/ — each file is <profile_id>.json where profile_id = SHA-256(JCS(doc)). Human aliases in profiles/profile_registry.py.",
           "failure_codes": [
@@ -8650,6 +8650,543 @@
                 "effective_call_binding": false
               },
               "note": "attempt_id/result_id reuse opaque placeholder values not challenged by this vector (no preimages supplied for them), same minimal-scope convention EFFECTIVE_CALL_REBINDING_FAILED already uses -- this vector is exclusively exercising effective_call_binding in the file-write domain."
+            },
+            {
+              "id": "file-write-rebinding-authorized-001",
+              "description": "The path is rewritten before dispatch and the guardrail issues a new permit covering effective_action_ref. The rewritten call is authorized. Unlike file-write-rebinding-fixed-001, the two refs differ.",
+              "expected": "PASS",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "81152c5ae6e3586834c5b0dd882170861a8271dc726587b04604041eb2f54bfa",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": true,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": true
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here."
+            },
+            {
+              "id": "file-write-rebinding-late-permit-001",
+              "description": "The permit for the rewritten call is dated after the attempt that dispatched it.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "e1dbebde9860166d2ec26e785c03df08aed1a54fde133295334eee8b38e16fa8",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000101,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": true,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": false
+              },
+              "note": "attempt_id has a real preimage, dated before the decision, which is what this vector exercises; result_id is an opaque placeholder.",
+              "failure_mode": "effective_call_binding",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-no-attempt-preimage-001",
+              "description": "A permit covers the rewritten call, but no attempt preimage is supplied, so nothing shows the permit came first.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "81152c5ae6e3586834c5b0dd882170861a8271dc726587b04604041eb2f54bfa",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": true,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": false
+              },
+              "note": "attempt_id has no preimage on purpose.",
+              "failure_mode": "effective_call_binding",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-foreign-attempt-001",
+              "description": "The attempt preimage recomputes and is later than the permit, but it names neither the original nor the effective ref. It is another action's attempt.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "81152c5ae6e3586834c5b0dd882170861a8271dc726587b04604041eb2f54bfa",
+                "attempt_id": "b16109a0ca31c9644b9ca8ea316bf1d47944f4511243b9c1dbc62c0007e0a196",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "1b708ed7f1c797c6145b2b4ac209858f4cbe93047c607148f026da5dd7020149",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": true,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": false
+              },
+              "note": "Only the attempt's action_ref differs from the authorized vector.",
+              "failure_mode": "effective_call_binding",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-new-decision-deny-001",
+              "description": "The path is rewritten and the guardrail's new decision on effective_action_ref is a deny. The chain links, but nothing permits the dispatched call.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "b34f38d9604f84bab34b712fb7710ce9c8f780630cd8ca647a94354b9310dccf",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "deny",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": true,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": false
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here.",
+              "failure_mode": "effective_call_binding",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-unrelated-decision-001",
+              "description": "The path is rewritten and the decision presented covers neither the original nor the effective ref. It does not belong to this chain.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "fff1d95dcb70752f0ba5fada4703d523ea67d89d2e9e0a5e952b512e64b5b9b3",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "6da97d71eca188ebb1d7a9a30e4117fa43119b23a93ee95ac908d62ff0f8d4f7",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": false,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": false
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here.",
+              "failure_mode": "effective_call_binding",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-bare-effective-ref-001",
+              "description": "A permit names effective_action_ref, but no preimage for that ref is supplied, so nothing shows what was rewritten. The chain does not link.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "81152c5ae6e3586834c5b0dd882170861a8271dc726587b04604041eb2f54bfa",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": false,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": true
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here.",
+              "failure_mode": "chain_integrity",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-bare-original-ref-001",
+              "description": "The effective preimage is supplied but the original one is not, so nothing shows what was rewritten.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "81152c5ae6e3586834c5b0dd882170861a8271dc726587b04604041eb2f54bfa",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978"
+              },
+              "preimages": {
+                "decision_id": {
+                  "action_ref": "9f6e6129c00e7091e00f4a6d5506b2da136c23f02153349014f1107309671978",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": false,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": true
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here.",
+              "failure_mode": "chain_integrity",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-other-actor-001",
+              "description": "A permit covers the effective ref, but its actor differs from the original action's. It is another actor's call, not a rewrite.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "1443b27b0641694b04bc9db93c0f55f1cfe682f523184a37d225abfc582fd857",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "61860537727979b6065d7aa9c65daec20cf46df0c7ed1397b672e8323a9da5c7"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "61860537727979b6065d7aa9c65daec20cf46df0c7ed1397b672e8323a9da5c7",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1-other",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": false,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": true
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here.",
+              "failure_mode": "chain_integrity",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
+            },
+            {
+              "id": "file-write-rebinding-other-scope-001",
+              "description": "A permit covers the effective ref, but its scope differs from the original action's. It is not a rewrite of the reviewed call.",
+              "expected": "FAIL",
+              "envelope": {
+                "version": "execution-join-ref-v1",
+                "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                "decision_id": "9327616c6a1ba0ed8e1bae147a780535c0cd94e03aecbb6089cbdec2b5030c66",
+                "attempt_id": "ec7aaf2c952392fef34b32736a51e01c3c2414edb3a0b67c7f05a83030152533",
+                "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+                "proof_ref": null,
+                "effective_action_ref": "41e57e3ac26ab1828b900f9548a21c5e0de9f209f14d86482450e24d34b0105a"
+              },
+              "preimages": {
+                "action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2",
+                  "scope": "fs.write.create",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "decision_id": {
+                  "action_ref": "41e57e3ac26ab1828b900f9548a21c5e0de9f209f14d86482450e24d34b0105a",
+                  "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
+                  "outcome": "permit",
+                  "policy_id": "fs-write-guardrail-v1",
+                  "ts_ms": 1783000000060,
+                  "version": "execution-join-ref-v1"
+                },
+                "effective_action_ref": {
+                  "actor_id": "agent-report-filer-v1",
+                  "input_hash": "fade0000fade0000fade0000fade0000fade0000fade0000fade0000fade0000",
+                  "scope": "fs.write.create-other",
+                  "ts_ms": 1783000000000,
+                  "version": "execution-join-ref-v1"
+                },
+                "attempt_id": {
+                  "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+                  "attempt_seq": 1,
+                  "executor_id": "agent-report-filer-v1",
+                  "ts_ms": 1783000000100,
+                  "version": "execution-join-ref-v1"
+                }
+              },
+              "checks": {
+                "canonical_envelope": true,
+                "chain_integrity": false,
+                "no_duplicate_attempt": true,
+                "result_uniqueness": true,
+                "proof_binding": true,
+                "effective_call_binding": true
+              },
+              "note": "attempt_id has a real preimage (its ts_ms orders it after the decision); result_id is an opaque placeholder, not exercised here.",
+              "failure_mode": "chain_integrity",
+              "failure_code": "EFFECTIVE_CALL_REBINDING_FAILED"
             },
             {
               "id": "post-commit-divergence-001",
