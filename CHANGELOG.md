@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed — execution-join-ref v1.6: an authorized rewrite verifies (2026-12-29)
+
+- Invariant 2 also accepts `effective_action_ref` in `decision_id`, when both action preimages are supplied, recompute and share `actor_id` and `scope`.
+- Invariant 6: for a rewritten call, the attempt preimage is required, must name one of the two action refs, and the covering decision may not be later than it.
+- Ten vectors added. Compatibility: no existing digest, vector or verdict changes; records the previous reference verifier rejected can now pass.
+
 ### Changed — anchor plugins: stricter `verify()` (2026-12-23)
 
 - `mycelium_evidence_anchor.py` and `plugins/agt_evidence_anchor/`: VERIFIED now requires a receipt with a trail_id, a server answer about the same record and a stored hash equal to the evidence hash. An inclusion proof requires an `anchored` record with a 64-hex tx_hash.

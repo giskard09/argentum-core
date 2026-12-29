@@ -1,11 +1,23 @@
 # execution-join-ref-v1
 
-**Version:** 1.5
+**Version:** 1.6
 
 An execution join binds the outcome of a tool call back to the exact guardrail
 decision that authorized it. Four identifiers form a chain; each is a
 SHA-256(JCS(canonical preimage)) computed at the moment described, not at
 record time.
+
+**v1.6 (2026-12-29, correction, no digest changes):** Until this version
+invariant 2 required `decision_id`'s preimage to include the original
+`action_ref`, while invariant 6 requires a decision covering
+`effective_action_ref` after a rewrite. A single envelope could not meet
+both, so the reference verifier rejected an authorized rewrite. Invariant 2
+now also accepts `effective_action_ref`, under the conditions it lists;
+invariant 6 still requires a permit on the dispatched call, and for a rewritten
+call now states the order already described under
+`EFFECTIVE_CALL_REBINDING_FAILED`: the permit precedes the attempt. No existing digest, vector or
+verdict changes. Found while checking the file-write profile proposed in
+`probityai/agent-evidence-vectors#1099` against this spec.
 
 **v1.5 (2026-12-07, correction, no digest changes):** Until this version
 the Fields section and the "Relationship to existing primitives" note said
@@ -89,7 +101,8 @@ interchangeable.
 
 **decision_id** — the guardrail's decision on that exact preimage. Its JCS
 preimage must include `action_ref`, ensuring the decision binds to one specific
-proposed action and not to an abstract policy evaluation.
+proposed action and not to an abstract policy evaluation. After a rewrite, the
+covering decision names `effective_action_ref` instead (invariant 2).
 
 **attempt_id** — the execution instance. A retry is a new attempt_id over a
 new preimage (with incremented `attempt_seq`). Reusing attempt_id across retries
@@ -338,7 +351,11 @@ A verifier checks these in order; the first failure is the reported
 failure_mode:
 
 1. **canonical_envelope** — every ref is SHA-256(JCS(its declared preimage)).
-2. **chain_integrity** — decision_id preimage includes this action_ref;
+2. **chain_integrity** — decision_id preimage includes this action_ref, or,
+   when the envelope carries `effective_action_ref`, that ref, provided both
+   action preimages are supplied, recompute to their refs and share
+   `actor_id` and `scope`: a rewrite changes the call, not who makes it or
+   under what scope (v1.6);
    result_id preimage includes this attempt_id. (`proof_ref`'s binding to
    `attempt_id` is checked exclusively by invariant 5, `proof_binding`, not
    here — a record can satisfy chain_integrity while proof_binding still
@@ -356,7 +373,10 @@ failure_mode:
    dispatch, the runtime must present an `effective_action_ref` computed from
    the rewritten preimage, and a decision_id that covers that effective ref.
    A record where `effective_action_ref` is present but no decision covers it
-   fails this check. Domain-agnostic: "args" here means whatever the proposed
+   fails this check. When `effective_action_ref` differs from `action_ref`,
+   the `attempt_id` preimage must also be supplied, recompute to its ref, name
+   `action_ref` or `effective_action_ref`, and carry a `ts_ms` no earlier than the covering decision's (v1.6): the permit
+   for a rewritten call exists before the call is dispatched. Domain-agnostic: "args" here means whatever the proposed
    action's `input_hash` is derived from — a file path, an API payload, a
    trade order — not specifically Stripe's request body. See
    `file-write-rebinding-failed-001` (v1.1) for the same failure in the
