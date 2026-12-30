@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added — delegation-chain-ref: scope re-acquired after a narrowing hop (2026-12-30)
+
+- Two vectors in `coverage-vectors.json`: a middle hop narrows the scope and the next one widens it again while staying inside the root's scope. Before them, a verifier that compared each hop only with the root hop, or checked only the first pair, passed all 31 vectors that `verify.py` runs.
+- Two mutants in `mutants.py` for those verifiers. The reference verifier did not change and no existing vector changes; `SHA256SUMS` and the conformance export are regenerated.
+- We looked for this gap after reading flying-coyote's measurement of root-only checks against re-acquisition (`sdw-lab-benchmarks/delegation-chain-query`, class `reacquire`), reported in [cosai-oasis/ws4-secure-design-agentic-systems#410](https://github.com/cosai-oasis/ws4-secure-design-agentic-systems/issues/410#issuecomment-8221173536).
+
 ### Fixed — execution-join-ref v1.7: a decision without a canonicalization profile is rejected (2026-12-29)
 
 - The reference verifier now reports `UNSUPPORTED_CANONICAL_PROFILE` when `canonicalization_profile_id` is absent, as the spec has required since 2026-06-29.
