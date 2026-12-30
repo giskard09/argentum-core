@@ -30,7 +30,8 @@ TIMEOUT = 30
 def run(command, envelope):
     data = json.dumps(envelope, separators=(",", ":"), ensure_ascii=False)
     try:
-        proc = subprocess.run(command, shell=True, input=data, capture_output=True, text=True, timeout=TIMEOUT)
+        proc = subprocess.run(command, shell=True, input=data, capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return 124, "", "timeout"
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
