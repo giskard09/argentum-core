@@ -15,7 +15,7 @@ from verify import verify_envelope  # noqa: E402
 
 def main():
     try:
-        env = json.load(sys.stdin)
+        env = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except ValueError:
         return 2
     if not isinstance(env, dict):
