@@ -41,6 +41,8 @@ MUTANTS = {
 "unresolved-key-reported-as-invalid": ("    if not pub_b64:\n        return HOP_SIG_KEY_UNRESOLVED", "    if not pub_b64:\n        return HOP_SIG_INVALID"),
 "narrowing-always-enforced": ("    if enforce_scope_narrowing:\n        for i in range(1, len(hops)):", "    if True:\n        for i in range(1, len(hops)):"),
 "narrowing-never-enforced": ("    if enforce_scope_narrowing:\n        for i in range(1, len(hops)):", "    if False:\n        for i in range(1, len(hops)):"),
+"narrowing-against-root-only": ('parent = hops[i - 1]["scope"]', 'parent = hops[0]["scope"]'),
+"narrowing-first-pair-only": ("for i in range(1, len(hops)):\n            parent", "for i in range(1, min(2, len(hops))):\n            parent"),
 "narrowing-prefix-without-colon": ("return child_scope.startswith(parent_scope + \":\")", "return child_scope.startswith(parent_scope)"),
 "narrowing-wildcard-accepts-anything": ("return child_scope == prefix or child_scope.startswith(prefix + \":\")", "return True"),
 "narrowing-equal-scope-rejected": ("    if parent_scope == child_scope:\n        return True\n    if parent_scope.endswith", "    if False:\n        return True\n    if parent_scope.endswith"),

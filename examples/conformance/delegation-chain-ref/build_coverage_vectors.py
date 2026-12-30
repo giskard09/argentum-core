@@ -208,6 +208,18 @@ V.append(chain_and_vector(
     [(A, B, "mycelium:payment"), (B, C, "mycelium:payment")], expected="FAIL", failure_mode="delegation_chain_ref",
     ext={"n": 9007199254740993}, dcr="0" * 64, extra={"failure_detail": "integer outside +/-(2^53-1)"}))
 
+# --- scope re-acquired after a narrowing hop, still inside the root's scope -----------------------
+D = "test-cov-d"
+for vid, last, what in (
+    ("cov-scope-reacquire-wildcard-001", "mycelium:*", "takes back 'mycelium:*'"),
+    ("cov-scope-reacquire-sibling-001", "mycelium:audit", "takes 'mycelium:audit', a sibling of what it was given"),
+):
+    V.append(chain_and_vector(
+        vid,
+        "enforce_scope_narrowing declared. hops[1] narrows 'mycelium:*' to 'mycelium:payment' and hops[2] " + what + ". Every hop is inside the root hop's scope, but hops[2] is not inside its parent's. A verifier that compares each hop with hops[0], or checks only the first pair, accepts this chain. scope_widening.",
+        [(A, B, "mycelium:*"), (B, C, "mycelium:payment"), (C, D, last)], expected="FAIL", failure_mode="scope_widening",
+        extra={"enforce_scope_narrowing": True, "failure_detail": "'%s' is not under 'mycelium:payment'" % last}))
+
 OUT_DOC = {
     "spec_version": "delegation-chain-ref-v1",
     "description": "Additive vectors for delegation-chain-ref: rules and branches that no vector in the other files exercised (the 2026-10-10 scope-narrowing erratum, base invariants, replay registry, a not-assessed submission that must not be recorded) and RFC 8785 canonicalization (key order outside the BMP, number forms, integers outside the JCS profile). Vectors MUST be run in order (replay registry state carries across vectors within this file). A vector may carry its own pubkeys and enforce_scope_narrowing; the file declares neither.",

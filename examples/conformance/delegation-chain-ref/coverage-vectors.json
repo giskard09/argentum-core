@@ -544,6 +544,90 @@
         "timestamp": "2026-11-26T10:00:00.000Z"
       },
       "failure_detail": "integer outside +/-(2^53-1)"
+    },
+    {
+      "id": "cov-scope-reacquire-wildcard-001",
+      "description": "enforce_scope_narrowing declared. hops[1] narrows 'mycelium:*' to 'mycelium:payment' and hops[2] takes back 'mycelium:*'. Every hop is inside the root hop's scope, but hops[2] is not inside its parent's. A verifier that compares each hop with hops[0], or checks only the first pair, accepts this chain. scope_widening.",
+      "expected": "FAIL",
+      "failure_mode": "scope_widening",
+      "chain_artifact": {
+        "chain_id": "cov-scope-reacquire-wildcard-001",
+        "hops": [
+          {
+            "delegatee": "test-cov-b",
+            "delegator": "test-cov-a",
+            "delegation_ref": "ce2ba9db3cf8f0a9a16a6b8d7a44e94180522be97906b5e9845f22e2cf4f89aa",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-c",
+            "delegator": "test-cov-b",
+            "delegation_ref": "20aba542d2da45f632510cc38e870c66228622a37794346474f42b436e204c35",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-d",
+            "delegator": "test-cov-c",
+            "delegation_ref": "651af96ac04940de3ff0b5f795b98a2aa11fcbf8e5e6dfb9fd2604016ddf8bba",
+            "scope": "mycelium:*"
+          }
+        ],
+        "leaf_action_ref": "aebfbfead6ef3fff3c3102f2b1321f447ceced5a304f762e5dfadf48cc4f49be",
+        "root_delegator": "test-cov-a",
+        "scope": "mycelium:*",
+        "version": "delegation-chain-ref-v1"
+      },
+      "delegation_chain_ref": "d4c302eeb39bb4ea4e70f7df587cf1ec869a37b49b4ff3c1204dd25fc044604c",
+      "leaf_preimage": {
+        "agent_id": "test-cov-d",
+        "action_type": "payment.route",
+        "scope": "mycelium:*",
+        "timestamp": "2026-11-26T10:00:00.000Z"
+      },
+      "enforce_scope_narrowing": true,
+      "failure_detail": "'mycelium:*' is not under 'mycelium:payment'"
+    },
+    {
+      "id": "cov-scope-reacquire-sibling-001",
+      "description": "enforce_scope_narrowing declared. hops[1] narrows 'mycelium:*' to 'mycelium:payment' and hops[2] takes 'mycelium:audit', a sibling of what it was given. Every hop is inside the root hop's scope, but hops[2] is not inside its parent's. A verifier that compares each hop with hops[0], or checks only the first pair, accepts this chain. scope_widening.",
+      "expected": "FAIL",
+      "failure_mode": "scope_widening",
+      "chain_artifact": {
+        "chain_id": "cov-scope-reacquire-sibling-001",
+        "hops": [
+          {
+            "delegatee": "test-cov-b",
+            "delegator": "test-cov-a",
+            "delegation_ref": "1904872516db189c0c3b7ea9f7ebc83644877721ca48499f7f8e2ee5bdaee9d2",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-c",
+            "delegator": "test-cov-b",
+            "delegation_ref": "4306a5fd5d409e6e237d9d38cfa91629695afd437c584dcfc00c5630ad65915f",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-d",
+            "delegator": "test-cov-c",
+            "delegation_ref": "00f6df0735034cab623f4df4a1509957de5fc552999d6ab9cc09ca6e8db52b10",
+            "scope": "mycelium:audit"
+          }
+        ],
+        "leaf_action_ref": "6a6ca0c7b30024a02c3baac1bd6f56fa5fab5d51791187e117e3a268bf35dd2c",
+        "root_delegator": "test-cov-a",
+        "scope": "mycelium:*",
+        "version": "delegation-chain-ref-v1"
+      },
+      "delegation_chain_ref": "30af0b0f4fa6a0b76494fadfb6eff206c4cc46d0664310dd5d2365585047be0b",
+      "leaf_preimage": {
+        "agent_id": "test-cov-d",
+        "action_type": "payment.route",
+        "scope": "mycelium:audit",
+        "timestamp": "2026-11-26T10:00:00.000Z"
+      },
+      "enforce_scope_narrowing": true,
+      "failure_detail": "'mycelium:audit' is not under 'mycelium:payment'"
     }
   ],
   "provenance": {
