@@ -4,3 +4,4 @@ argentum.db
 .env
 examples/conformance/**/node_modules/
 .agent_signing_nonces.db*
+trails.db

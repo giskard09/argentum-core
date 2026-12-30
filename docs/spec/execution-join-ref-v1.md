@@ -1,6 +1,26 @@
 # execution-join-ref-v1
 
-**Version:** 1.6
+**Version:** 1.7
+
+**v1.7 (2026-12-29, correction, some example digests change):** The spec has
+required `canonicalization_profile_id` in the decision preimage since
+2026-06-29, but the reference verifier accepted a decision without it, and
+10 of the vectors omitted it. The verifier now reports
+`UNSUPPORTED_CANONICAL_PROFILE` when the field is absent. Those vectors now
+carry `jcs-rfc8785-v1`, so their `decision_id` values changed, and a new
+vector `MISSING_CANONICAL_PROFILE` covers the absent field. No rule or
+preimage shape changed.
+
+| Previous `decision_id` | Current `decision_id` |
+|---|---|
+| `e84fbc5834ef…` | `06d8fdef5c7e…` |
+| `8361ac05f898…` | `8b4c618688e5…` |
+| `be2898bf6585…` | `fd9b2cfdcc8c…` |
+| `99ceb0c244c1…` | `33d3fcdbfebc…` |
+| `cf27fa37d7d4…` | `3df67416e64e…` |
+| `562e43487d1e…` | `f79dc78616a8…` |
+| `a11faeb239dc…` | `24fb2edfedfb…` |
+| `102dfbd20cf1…` | `f5dda1e80d6c…` |
 
 An execution join binds the outcome of a tool call back to the exact guardrail
 decision that authorized it. Four identifiers form a chain; each is a
@@ -333,8 +353,8 @@ All verifier results map to exactly one of these codes:
 | code | condition |
 |---|---|
 | `AUTHORIZED_EFFECTIVE_CALL` | all invariants pass; effective call is bound to a valid decision |
-| `MALFORMED_EVIDENCE` | decision evidence object is missing a required field or is not valid JCS |
-| `UNSUPPORTED_CANONICAL_PROFILE` | `canonicalization_profile_id` is present but the verifier does not implement that profile |
+| `MALFORMED_EVIDENCE` | decision evidence object is missing a required field other than `canonicalization_profile_id`, or is not valid JCS |
+| `UNSUPPORTED_CANONICAL_PROFILE` | `canonicalization_profile_id` is absent, or names a profile the verifier does not implement |
 | `OUT_OF_PROFILE_DOMAIN` | profile is supported, but the preimage violates a domain constraint the profile pins explicitly (duplicate keys when `duplicate_keys: REJECT`; a number outside the declared `numeric_domain`) — checked before any digest comparison, never coerced or passed to a fallback library |
 | `DIGEST_MISMATCH` | profile is supported, preimage is within domain, all fields are present, but recomputed digest does not match the claimed ref |
 | `EXPIRED_POLICY_BINDING` | decision evidence is structurally valid but `policy_id` was not in force at `ts_ms` |
