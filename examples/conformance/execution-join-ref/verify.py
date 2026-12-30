@@ -87,9 +87,9 @@ reported failure_mode:
   7. post_commit_consistency (additive, this change) — see
                              POST_COMMIT_DIVERGENCE below.
 
-Canonicalization profile gate (checked before #1-#2 and #6, only when
-decision_id's preimage declares canonicalization_profile_id): if the id does
-not resolve in profiles/profile_registry.py, halt -- do not attempt digest
+Canonicalization profile gate (checked before #1-#2 and #6, whenever a
+decision_id preimage is supplied): if canonicalization_profile_id is absent
+or does not resolve in profiles/profile_registry.py, halt -- do not attempt digest
 comparison -- and report UNSUPPORTED_CANONICAL_PROFILE with #1/#2/#6 left
 null (matching the fixture's own "null means the verifier halted before
 that check, not that it passed" convention, see UNSUPPORTED_CANONICAL_PROFILE
@@ -201,14 +201,14 @@ def verify_vector(vector: dict) -> tuple[bool, list[str], dict]:
     # A failure here is a real failure (profile resolution itself failed),
     # not merely a mismatch against a declared value.
     decision_pre = preimages.get("decision_id")
-    if decision_pre is not None and "canonicalization_profile_id" in decision_pre:
-        profile_id = decision_pre["canonicalization_profile_id"]
-        if not profile_registry.is_supported(profile_id):
+    if decision_pre is not None:
+        profile_id = decision_pre.get("canonicalization_profile_id")
+        if not isinstance(profile_id, str) or not profile_registry.is_supported(profile_id):
             for key in ("canonical_envelope", "chain_integrity", "effective_call_binding"):
                 computed[key] = None
             failures.append(
                 f"UNSUPPORTED_CANONICAL_PROFILE: canonicalization_profile_id {profile_id!r} "
-                f"not found in profile registry; halted before digest comparison"
+                f"absent or not found in profile registry; halted before digest comparison"
             )
             return False, failures, computed
 

@@ -83,6 +83,7 @@ sys.path.insert(0, str(_HERE))
 
 import jcs  # noqa: E402  (repo-root helper, same as verify.py)
 from verify import verify_vector  # noqa: E402  (this directory's own reference verifier)
+import profile_registry  # noqa: E402  (verify.py puts profiles/ on sys.path)
 
 try:
     from agent_evidence_vectors import authoritydispatch
@@ -165,6 +166,7 @@ def build_vector(record: dict, dispatched_bytes: bytes) -> dict:
 
     decision_preimage = {
         "action_ref": action_ref,
+        "canonicalization_profile_id": profile_registry.ALIASES["jcs-rfc8785-v1"],
         "outcome": "permit",
         "policy_id": f'delegation:{record["delegation"][0]["grantId"]}',
         "ts_ms": shared_ts_ms,
@@ -225,6 +227,7 @@ def build_authority_check_vector(record: dict) -> dict:
 
     decision_preimage = {
         "action_ref": action_ref,
+        "canonicalization_profile_id": profile_registry.ALIASES["jcs-rfc8785-v1"],
         "outcome": "permit",
         "policy_id": f'delegation:{record["delegation"][0]["grantId"]}',
         "ts_ms": decided_ms,

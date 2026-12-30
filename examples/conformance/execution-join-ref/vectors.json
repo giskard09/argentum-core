@@ -21,7 +21,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "decision_id": "06d8fdef5c7e0d2c80511870cb075c6225cc162d8600162ed19caf10bd906ae9",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": "88caaaf94cedba2019244200f8909b05b23ff0017f6789e0c92ef3072c842aa5"
@@ -36,6 +36,7 @@
         },
         "decision_id": {
           "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "stripe-payment-guardrail-v2",
           "ts_ms": 1782900000050,
@@ -80,7 +81,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "decision_id": "06d8fdef5c7e0d2c80511870cb075c6225cc162d8600162ed19caf10bd906ae9",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -198,6 +199,64 @@
       "note": "null checks indicate the verifier halted before those checks could be performed. UNSUPPORTED_CANONICAL_PROFILE is reported before any digest comparison is attempted."
     },
     {
+      "id": "MISSING_CANONICAL_PROFILE",
+      "description": "Same record as execution-join-positive-001, but the decision preimage carries no canonicalization_profile_id. Every digest recomputes; the verifier must still halt before comparing them.",
+      "expected": "FAIL",
+      "envelope": {
+        "version": "execution-join-ref-v1",
+        "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
+        "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
+        "proof_ref": "88caaaf94cedba2019244200f8909b05b23ff0017f6789e0c92ef3072c842aa5"
+      },
+      "preimages": {
+        "action_ref": {
+          "actor_id": "agent-stripe-payment-processor-v1",
+          "input_hash": "a3f1c2e9d4b7a8f0c1e2d3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4",
+          "scope": "stripe.charge.create",
+          "ts_ms": 1782900000000,
+          "version": "execution-join-ref-v1"
+        },
+        "decision_id": {
+          "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "outcome": "permit",
+          "policy_id": "stripe-payment-guardrail-v2",
+          "ts_ms": 1782900000050,
+          "version": "execution-join-ref-v1"
+        },
+        "attempt_id": {
+          "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "attempt_seq": 1,
+          "executor_id": "runtime-node-07",
+          "ts_ms": 1782900000100,
+          "version": "execution-join-ref-v1"
+        },
+        "result_id": {
+          "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
+          "outcome": "completed",
+          "output_hash": "f1e2d3c4b5a6978869504132231445566778899aabbccddeeff00112233445566",
+          "ts_ms": 1782900001200,
+          "version": "execution-join-ref-v1"
+        },
+        "proof_ref": {
+          "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
+          "evidence_type": "stripe_webhook_confirmation",
+          "external_ref": "evt_1QxRbK2eZvKYlo2C1XfXdXMk",
+          "ts_ms": 1782900002000,
+          "version": "execution-join-ref-v1"
+        }
+      },
+      "checks": {
+        "canonical_envelope": null,
+        "chain_integrity": null,
+        "no_duplicate_attempt": true,
+        "result_uniqueness": true,
+        "proof_binding": true
+      },
+      "failure_mode": "UNSUPPORTED_CANONICAL_PROFILE"
+    },
+    {
       "id": "DIGEST_MISMATCH",
       "description": "canonicalization_profile_id resolves to jcs-rfc8785-v1 (supported), all required fields are present, but action_ref in the decision evidence preimage is wrong bytes (fff…). Recomputed decision_id does not match the claimed value. Failure code: DIGEST_MISMATCH.",
       "expected": "FAIL",
@@ -275,7 +334,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "8361ac05f89848deacb8913a1b6e2496916bf6a1f2bcde57f71d432912629ac1",
+        "decision_id": "8b4c618688e58ea0061acbcc68e143a3840bda532862d5ce695b2c9553958e68",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -283,6 +342,7 @@
       "preimages": {
         "decision_id": {
           "action_ref": "000000000000000000000000000000000000000000000000000000000000dead",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "stripe-payment-guardrail-v2",
           "ts_ms": 1782900000050,
@@ -306,7 +366,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "decision_id": "06d8fdef5c7e0d2c80511870cb075c6225cc162d8600162ed19caf10bd906ae9",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": "9d693727bbf3b82369f31b82b60b71e8a52d1a4497b5b03352b3830f6c705b44"
@@ -337,7 +397,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "decision_id": "06d8fdef5c7e0d2c80511870cb075c6225cc162d8600162ed19caf10bd906ae9",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "outcome_claim": "failed"
@@ -360,7 +420,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "decision_id": "06d8fdef5c7e0d2c80511870cb075c6225cc162d8600162ed19caf10bd906ae9",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -383,7 +443,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "e84fbc5834ef2f9c0363268c81fdf159d74b906e52ee49c8103d965503f69822",
+        "decision_id": "06d8fdef5c7e0d2c80511870cb075c6225cc162d8600162ed19caf10bd906ae9",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null,
@@ -425,7 +485,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
-        "decision_id": "be2898bf65856e5724027ee6ffa72d897994e886b9e176cda86bb436b7a949f0",
+        "decision_id": "fd9b2cfdcc8c15249812ce94e989d795aab535ca3bef56810daea1fc5bf1b4bf",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null,
@@ -441,6 +501,7 @@
         },
         "decision_id": {
           "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "fs-write-guardrail-v1",
           "ts_ms": 1783000000050,
@@ -1011,7 +1072,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "8ea9b64aa071a946fb929be51c764d43fe597066872d35ae60972cfb83f93f79",
-        "decision_id": "99ceb0c244c1aa412b2503981a5e3dc335fa2e9f53dd146e317cf5f5bf5b96cb",
+        "decision_id": "33d3fcdbfebc9a27afd53b057bdc7ae66fa804f58131e6e2fa392b7ee4d638c0",
         "attempt_id": "20d4b3264dc4e2dd7a11ca93e360be162e871f5b18a7750829e5beff7446372f",
         "result_id": "d61e107f2507d23de1d77c54f1674ae031b2087f7ba34715c84aa4e2493533fd",
         "proof_ref": "a84b95f39f6894f7d597fb98facd1e0624cd4eacbb708fbb5fd9fde282a0ca7d",
@@ -1027,6 +1088,7 @@
         },
         "decision_id": {
           "action_ref": "8ea9b64aa071a946fb929be51c764d43fe597066872d35ae60972cfb83f93f79",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "fs-write-guardrail-v1",
           "ts_ms": 1783100000050,
@@ -1081,7 +1143,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "cf27fa37d7d4d8f625e4c114b38ca02576ebf5457e8664ec3ef4002e2565a1ff",
+        "decision_id": "3df67416e64e6c2bc69aa61dad7e15b1fb0c944ecdad2922f3c8f424af0be32b",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -1089,6 +1151,7 @@
       "preimages": {
         "decision_id": {
           "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "deny",
           "policy_id": "stripe-payment-guardrail-v2",
           "ts_ms": 1782900000050,
@@ -1111,7 +1174,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "562e43487d1eee99e7c16157e63b84cd38ca02e5d8e6a2a5e3f75a9d6be8bc0c",
+        "decision_id": "f79dc78616a8937aca760330c54fbd41e2cc0931c6b33cb6ff01ccb6ab96a78c",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -1119,6 +1182,7 @@
       "preimages": {
         "decision_id": {
           "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "defer",
           "policy_id": "stripe-payment-guardrail-v2",
           "ts_ms": 1782900000050,
@@ -1138,7 +1202,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
-        "decision_id": "be2898bf65856e5724027ee6ffa72d897994e886b9e176cda86bb436b7a949f0",
+        "decision_id": "fd9b2cfdcc8c15249812ce94e989d795aab535ca3bef56810daea1fc5bf1b4bf",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null,
@@ -1154,6 +1218,7 @@
         },
         "decision_id": {
           "action_ref": "2a65d1ea532045ba592a124e54d1f953da585a70589aa3e25b698a955c537a19",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "fs-write-guardrail-v1",
           "ts_ms": 1783000000050,
@@ -1183,7 +1248,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "8ea9b64aa071a946fb929be51c764d43fe597066872d35ae60972cfb83f93f79",
-        "decision_id": "99ceb0c244c1aa412b2503981a5e3dc335fa2e9f53dd146e317cf5f5bf5b96cb",
+        "decision_id": "33d3fcdbfebc9a27afd53b057bdc7ae66fa804f58131e6e2fa392b7ee4d638c0",
         "attempt_id": "20d4b3264dc4e2dd7a11ca93e360be162e871f5b18a7750829e5beff7446372f",
         "result_id": "d61e107f2507d23de1d77c54f1674ae031b2087f7ba34715c84aa4e2493533fd",
         "proof_ref": "a84b95f39f6894f7d597fb98facd1e0624cd4eacbb708fbb5fd9fde282a0ca7d",
@@ -1199,6 +1264,7 @@
         },
         "decision_id": {
           "action_ref": "8ea9b64aa071a946fb929be51c764d43fe597066872d35ae60972cfb83f93f79",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "fs-write-guardrail-v1",
           "ts_ms": 1783100000050,
@@ -1251,7 +1317,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "a11faeb239dce250c2b75c12a5e47dedb149a23a2b77b4f80c36868bb9959452",
+        "decision_id": "24fb2edfedfb2f23a6619c465e3323c71a1a7e23ff30cdfc6f55cbe73f2be9ca",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -1259,6 +1325,7 @@
       "preimages": {
         "decision_id": {
           "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "stripe-payment-guardrail-v2",
           "ts_ms": 1782900000050,
@@ -1285,7 +1352,7 @@
       "envelope": {
         "version": "execution-join-ref-v1",
         "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
-        "decision_id": "102dfbd20cf11fed38c9c58cbba3caff3d82b2243174437616b76d56fc4eeb69",
+        "decision_id": "f5dda1e80d6cc6253d50033939944b495e2c3a0ca2a6670cc78cac019410d695",
         "attempt_id": "9c796e94c7cbfbc898791bdafffb9f83d676820435dfdecc40899fb341f3c2bf",
         "result_id": "121a8185d514f8458f0eee59647f9f4f7b84442c7de185680ae4e73d619e99f0",
         "proof_ref": null
@@ -1293,6 +1360,7 @@
       "preimages": {
         "decision_id": {
           "action_ref": "53138a338b70ac7cb54165e4175f5432384b44092f2968329212a1661f973b02",
+          "canonicalization_profile_id": "f018a62879ab01f21e8fe5e9e7486dadba0b795e9358b32fd24d38d2c1f1f07d",
           "outcome": "permit",
           "policy_id": "stripe-payment-guardrail-v2",
           "ts_ms": 1782900000050,

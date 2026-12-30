@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed — execution-join-ref v1.7: a decision without a canonicalization profile is rejected (2026-12-29)
+
+- The reference verifier now reports `UNSUPPORTED_CANONICAL_PROFILE` when `canonicalization_profile_id` is absent, as the spec has required since 2026-06-29.
+- 10 vectors that omitted the field now carry `jcs-rfc8785-v1`; 8 `decision_id` values changed (table in the spec). New vector `MISSING_CANONICAL_PROFILE`.
+
 ### Fixed — execution-join-ref v1.6: an authorized rewrite verifies (2026-12-29)
 
 - Invariant 2 also accepts `effective_action_ref` in `decision_id`, when both action preimages are supplied, recompute and share `actor_id` and `scope`.
