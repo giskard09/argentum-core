@@ -50,4 +50,4 @@ def test_verifier_passes_every_vector_file():
 def test_every_mutant_is_caught():
     r = subprocess.run([sys.executable, "-B", "-I", str(HERE / "mutants.py")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "34/34 caught" in r.stdout
+    assert "37/37 caught" in r.stdout

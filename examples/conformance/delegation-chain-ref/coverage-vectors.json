@@ -628,6 +628,196 @@
       },
       "enforce_scope_narrowing": true,
       "failure_detail": "'mycelium:audit' is not under 'mycelium:payment'"
+    },
+    {
+      "id": "cov-scope-reacquire-interior-wildcard-001",
+      "description": "enforce_scope_narrowing declared. hops[1] narrows 'mycelium:*' to 'mycelium:payment', hops[2] takes back 'mycelium:*' and hops[3] keeps what hops[2] has. The only widening is on an interior hop. A verifier that compares the last hop with its parent and every earlier hop with hops[0] accepts this chain. scope_widening.",
+      "expected": "FAIL",
+      "failure_mode": "scope_widening",
+      "chain_artifact": {
+        "chain_id": "cov-scope-reacquire-interior-wildcard-001",
+        "hops": [
+          {
+            "delegatee": "test-cov-b",
+            "delegator": "test-cov-a",
+            "delegation_ref": "30da1254de0184e0a33114bfd09a0c180af65882960e210815c95d387f36633b",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-c",
+            "delegator": "test-cov-b",
+            "delegation_ref": "8658756c4c296f423f3da3044f2513b30535a5e70faeb0c5d9b06a3158c05dd1",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-d",
+            "delegator": "test-cov-c",
+            "delegation_ref": "f4645caa5baa47f4541ae50eb4e4c850c7cad0be7be55c7190f84c621d2246b0",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-e",
+            "delegator": "test-cov-d",
+            "delegation_ref": "bc7a22d0bd721f27a8f0f2cc03035ef598f73e67d225ddbba278d37e512e9b65",
+            "scope": "mycelium:*"
+          }
+        ],
+        "leaf_action_ref": "5fb14a8c0028298977f660c357a63582959d62b8450250e081a83d854f793a73",
+        "root_delegator": "test-cov-a",
+        "scope": "mycelium:*",
+        "version": "delegation-chain-ref-v1"
+      },
+      "delegation_chain_ref": "7eaa14ba98661303bc15f530b440416e2852eb6d83c53980226e2400eaff161f",
+      "leaf_preimage": {
+        "agent_id": "test-cov-e",
+        "action_type": "payment.route",
+        "scope": "mycelium:*",
+        "timestamp": "2026-11-26T10:00:00.000Z"
+      },
+      "enforce_scope_narrowing": true,
+      "failure_detail": "'mycelium:*' is not under 'mycelium:payment'"
+    },
+    {
+      "id": "cov-scope-reacquire-interior-sibling-001",
+      "description": "enforce_scope_narrowing declared. hops[1] narrows 'mycelium:*' to 'mycelium:payment', hops[2] takes 'mycelium:audit', a sibling of what it was given and hops[3] keeps what hops[2] has. The only widening is on an interior hop. A verifier that compares the last hop with its parent and every earlier hop with hops[0] accepts this chain. scope_widening.",
+      "expected": "FAIL",
+      "failure_mode": "scope_widening",
+      "chain_artifact": {
+        "chain_id": "cov-scope-reacquire-interior-sibling-001",
+        "hops": [
+          {
+            "delegatee": "test-cov-b",
+            "delegator": "test-cov-a",
+            "delegation_ref": "2dbeece1eda88b33705b90806c2079b0ac948d9ecc8fffd9955509ea74119a83",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-c",
+            "delegator": "test-cov-b",
+            "delegation_ref": "b505e37639cb56cc833dc6579904aed6d22f6c1c2f7284142c4d97957efd198b",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-d",
+            "delegator": "test-cov-c",
+            "delegation_ref": "810efadaf0548e9fb4aad0ae33aaa93dfd07af3a21e099a3d8b5c83a5af84edb",
+            "scope": "mycelium:audit"
+          },
+          {
+            "delegatee": "test-cov-e",
+            "delegator": "test-cov-d",
+            "delegation_ref": "ef49c6153d45865b556bf227294cadd2213caba48713c761c5a2d4403ace620f",
+            "scope": "mycelium:audit"
+          }
+        ],
+        "leaf_action_ref": "4e849f9f41cf6e56dc60a2189d35b21ef6991a4c2a176037b133e0e70834b90c",
+        "root_delegator": "test-cov-a",
+        "scope": "mycelium:*",
+        "version": "delegation-chain-ref-v1"
+      },
+      "delegation_chain_ref": "a27b26e728eea50f6460f26e3bae083956c07c1ba7ec7fed48c02c318d21a099",
+      "leaf_preimage": {
+        "agent_id": "test-cov-e",
+        "action_type": "payment.route",
+        "scope": "mycelium:audit",
+        "timestamp": "2026-11-26T10:00:00.000Z"
+      },
+      "enforce_scope_narrowing": true,
+      "failure_detail": "'mycelium:audit' is not under 'mycelium:payment'"
+    },
+    {
+      "id": "cov-scope-reacquire-hop3-001",
+      "description": "enforce_scope_narrowing declared. hops[1] keeps 'mycelium:*', hops[2] narrows it to 'mycelium:payment' and hops[3] takes back 'mycelium:*'. The only widening is at hops[3]. A verifier that compares hops[3] with hops[0] accepts this chain. scope_widening.",
+      "expected": "FAIL",
+      "failure_mode": "scope_widening",
+      "chain_artifact": {
+        "chain_id": "cov-scope-reacquire-hop3-001",
+        "hops": [
+          {
+            "delegatee": "test-cov-b",
+            "delegator": "test-cov-a",
+            "delegation_ref": "e7eb41d1b8c57b7a2ae6b933bdfb442e2877038442e18be0cc3974cb4c1c6135",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-c",
+            "delegator": "test-cov-b",
+            "delegation_ref": "2d3d11a66847c0e4e2bbc8f7056bc9febfef00cb89ab21ba6fface83a64d0535",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-d",
+            "delegator": "test-cov-c",
+            "delegation_ref": "57b48be685c14ce7cc83334f057a6cc26a146f4e9b5de88aeca9e96f414ef947",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-e",
+            "delegator": "test-cov-d",
+            "delegation_ref": "f4e42f9f69d932a3e16bdc4e4641d35822ccc12b4f8120f9856da31dd12a16cf",
+            "scope": "mycelium:*"
+          }
+        ],
+        "leaf_action_ref": "5fb14a8c0028298977f660c357a63582959d62b8450250e081a83d854f793a73",
+        "root_delegator": "test-cov-a",
+        "scope": "mycelium:*",
+        "version": "delegation-chain-ref-v1"
+      },
+      "delegation_chain_ref": "2f520deb9b02806435ece6f4db44c64147d598b51610981beed1bf7183a73861",
+      "leaf_preimage": {
+        "agent_id": "test-cov-e",
+        "action_type": "payment.route",
+        "scope": "mycelium:*",
+        "timestamp": "2026-11-26T10:00:00.000Z"
+      },
+      "enforce_scope_narrowing": true,
+      "failure_detail": "'mycelium:*' is not under 'mycelium:payment'"
+    },
+    {
+      "id": "cov-scope-four-hops-narrowing-001",
+      "description": "enforce_scope_narrowing declared. Four hops, each equal to or narrower than the one before. PASS.",
+      "expected": "PASS",
+      "chain_artifact": {
+        "chain_id": "cov-scope-four-hops-narrowing-001",
+        "hops": [
+          {
+            "delegatee": "test-cov-b",
+            "delegator": "test-cov-a",
+            "delegation_ref": "7da8935566253fb47b8e292ed3e132ca24b72dd317bc212f37856d4b6fe37416",
+            "scope": "mycelium:*"
+          },
+          {
+            "delegatee": "test-cov-c",
+            "delegator": "test-cov-b",
+            "delegation_ref": "fa0d064e85c48abc8a9b0b315a153ce22abcf57632c5dcd532d639c411e1e800",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-d",
+            "delegator": "test-cov-c",
+            "delegation_ref": "62d996b4a6417718e32c91a1bbd5851cf6c46bad860bd2c5dbef04d2afc74241",
+            "scope": "mycelium:payment"
+          },
+          {
+            "delegatee": "test-cov-e",
+            "delegator": "test-cov-d",
+            "delegation_ref": "8f1d5391e4fd2d7b8c9bd43cb6375e404cf4d740358f671b83022588a6039dbd",
+            "scope": "mycelium:payment:route"
+          }
+        ],
+        "leaf_action_ref": "10a9c858ac6e16b9dc2f2693ea6101b5679967bb1cd514ce45f28acff41ab814",
+        "root_delegator": "test-cov-a",
+        "scope": "mycelium:*",
+        "version": "delegation-chain-ref-v1"
+      },
+      "delegation_chain_ref": "b09051416d6e3cb910ba1aceddbb347ffbcc4c972f0717eb383e29a6e4259a59",
+      "leaf_preimage": {
+        "agent_id": "test-cov-e",
+        "action_type": "payment.route",
+        "scope": "mycelium:payment:route",
+        "timestamp": "2026-11-26T10:00:00.000Z"
+      },
+      "enforce_scope_narrowing": true
     }
   ],
   "provenance": {

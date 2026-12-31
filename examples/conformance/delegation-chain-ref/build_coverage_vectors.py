@@ -220,6 +220,30 @@ for vid, last, what in (
         [(A, B, "mycelium:*"), (B, C, "mycelium:payment"), (C, D, last)], expected="FAIL", failure_mode="scope_widening",
         extra={"enforce_scope_narrowing": True, "failure_detail": "'%s' is not under 'mycelium:payment'" % last}))
 
+# --- the same two, with a valid hop after the widening one: the widening is on an interior hop ----
+E = "test-cov-e"
+for vid, last, what in (
+    ("cov-scope-reacquire-interior-wildcard-001", "mycelium:*", "takes back 'mycelium:*'"),
+    ("cov-scope-reacquire-interior-sibling-001", "mycelium:audit", "takes 'mycelium:audit', a sibling of what it was given"),
+):
+    V.append(chain_and_vector(
+        vid,
+        "enforce_scope_narrowing declared. hops[1] narrows 'mycelium:*' to 'mycelium:payment', hops[2] " + what + " and hops[3] keeps what hops[2] has. The only widening is on an interior hop. A verifier that compares the last hop with its parent and every earlier hop with hops[0] accepts this chain. scope_widening.",
+        [(A, B, "mycelium:*"), (B, C, "mycelium:payment"), (C, D, last), (D, E, last)], expected="FAIL", failure_mode="scope_widening",
+        extra={"enforce_scope_narrowing": True, "failure_detail": "'%s' is not under 'mycelium:payment'" % last}))
+
+# --- widening on the third link, and a valid four-hop chain so rejecting long chains fails too ----
+V.append(chain_and_vector(
+    "cov-scope-reacquire-hop3-001",
+    "enforce_scope_narrowing declared. hops[1] keeps 'mycelium:*', hops[2] narrows it to 'mycelium:payment' and hops[3] takes back 'mycelium:*'. The only widening is at hops[3]. A verifier that compares hops[3] with hops[0] accepts this chain. scope_widening.",
+    [(A, B, "mycelium:*"), (B, C, "mycelium:*"), (C, D, "mycelium:payment"), (D, E, "mycelium:*")], expected="FAIL", failure_mode="scope_widening",
+    extra={"enforce_scope_narrowing": True, "failure_detail": "'mycelium:*' is not under 'mycelium:payment'"}))
+V.append(chain_and_vector(
+    "cov-scope-four-hops-narrowing-001",
+    "enforce_scope_narrowing declared. Four hops, each equal to or narrower than the one before. PASS.",
+    [(A, B, "mycelium:*"), (B, C, "mycelium:payment"), (C, D, "mycelium:payment"), (D, E, "mycelium:payment:route")],
+    extra={"enforce_scope_narrowing": True}))
+
 OUT_DOC = {
     "spec_version": "delegation-chain-ref-v1",
     "description": "Additive vectors for delegation-chain-ref: rules and branches that no vector in the other files exercised (the 2026-10-10 scope-narrowing erratum, base invariants, replay registry, a not-assessed submission that must not be recorded) and RFC 8785 canonicalization (key order outside the BMP, number forms, integers outside the JCS profile). Vectors MUST be run in order (replay registry state carries across vectors within this file). A vector may carry its own pubkeys and enforce_scope_narrowing; the file declares neither.",
