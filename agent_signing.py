@@ -18,6 +18,7 @@ import sqlite3
 import threading
 import time
 from typing import Optional
+from urllib.parse import quote
 
 import httpx
 from nacl.exceptions import BadSignatureError
@@ -171,10 +172,20 @@ class NonceCache:
 _nonce_cache = NonceCache(db_path=_default_nonce_db_path())
 
 
+def _pubkey_url(agent_id: str) -> Optional[str]:
+    """The id as one path segment. Unescaped, 'alice#1' asks for alice's key and one key signs as many ids."""
+    if agent_id in (".", ".."):
+        return None
+    return f"{MARKS_URL}/pubkey/{quote(agent_id, safe=':')}"
+
+
 def _fetch_pubkey(agent_id: str) -> Optional[str]:
     """Return the currently active pub_key for agent_id, or None."""
     try:
-        r = httpx.get(f"{MARKS_URL}/pubkey/{agent_id}", timeout=2.0)
+        url = _pubkey_url(agent_id)
+        if url is None:
+            return None
+        r = httpx.get(url, timeout=2.0)
         if r.status_code == 200:
             return r.json().get("pub_key")
     except Exception:
@@ -189,8 +200,10 @@ def _fetch_pubkey_at(agent_id: str, at_ts: int) -> Optional[str]:
     a trail signed with epoch=1 still validates after the agent rotates to epoch=2.
     """
     try:
-        r = httpx.get(f"{MARKS_URL}/pubkey/{agent_id}",
-                      params={"at_ts": int(at_ts)}, timeout=2.0)
+        url = _pubkey_url(agent_id)
+        if url is None:
+            return None
+        r = httpx.get(url, params={"at_ts": int(at_ts)}, timeout=2.0)
         if r.status_code == 200:
             return r.json().get("pub_key")
     except Exception:
