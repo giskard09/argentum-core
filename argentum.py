@@ -663,6 +663,57 @@ def _slash_action(conn, action) -> tuple:
     return lost, len(ids)
 
 
+# ── OPEN CHALLENGES (read side only) ────────────────────────────────────────
+# An open report or a pending dispute is shown next to what it challenges. It changes no status and no karma.
+# A report counts while its action can still be slashed: a ruling can slash an action and leave its reports 'open'.
+
+_CHALLENGED = ("(a.status = 'disputed' OR (a.status = 'verified' AND EXISTS "
+               "(SELECT 1 FROM reports r WHERE r.action_id = a.id AND r.status = 'open')))")
+
+
+def _action_challenges(conn, action: dict) -> dict:
+    """open_reports on the action, and the karma its poster would lose if the challenge succeeds."""
+    n = 0
+    if action["status"] in ("verified", "disputed"):
+        n = conn.execute("SELECT COUNT(*) FROM reports WHERE action_id = ? AND status = 'open'",
+                         (action["id"],)).fetchone()[0]
+    at_stake = bool(action["verified_at"]) and (action["status"] == "disputed" or n > 0)
+    return {"open_reports": n, "karma_in_dispute": action["karma_value"] if at_stake else 0}
+
+
+def _entity_challenges(conn, entity_id: str) -> dict:
+    """Reports and disputes on the entity's own actions, and the karma a slash of every challenged
+    action would take from it (own actions and the ones it attested), never more than it has."""
+    reports = conn.execute(
+        "SELECT COUNT(*) FROM reports r JOIN actions a ON a.id = r.action_id "
+        "WHERE a.entity_id = ? AND r.status = 'open' AND a.status IN ('verified', 'disputed')",
+        (entity_id,)).fetchone()[0]
+    disputes = conn.execute(
+        "SELECT COUNT(*) FROM actions WHERE entity_id = ? AND status = 'disputed'", (entity_id,)).fetchone()[0]
+    at_stake = conn.execute(
+        f"SELECT COALESCE(SUM(a.karma_value), 0) FROM actions a "
+        f"WHERE a.entity_id = ? AND a.verified_at IS NOT NULL AND {_CHALLENGED}", (entity_id,)).fetchone()[0]
+    if entity_id not in GENESIS_ATTESTORS:
+        witnessed = conn.execute(
+            f"SELECT COUNT(*) FROM attestations t JOIN actions a ON a.id = t.action_id "
+            f"WHERE t.attester_id = ? AND {_CHALLENGED}", (entity_id,)).fetchone()[0]
+        at_stake += witnessed * ACTION_TYPES["WITNESS"]["karma"]
+    w = conn.execute("SELECT total_karma, total_karma_real FROM wisdom WHERE entity_id = ?", (entity_id,)).fetchone()
+    karma = (w["total_karma_real"] or w["total_karma"]) if w else 0
+    return {"open_reports": reports, "pending_disputes": disputes, "karma_in_dispute": round(min(at_stake, karma), 2)}
+
+
+def _challenge_note(c: dict) -> str:
+    """One line for the text tools; empty when nothing is challenged."""
+    if not any(c.values()):
+        return ""
+    parts = [f"{c['open_reports']} open report(s)"]
+    if "pending_disputes" in c:
+        parts.append(f"{c['pending_disputes']} pending dispute(s)")
+    parts.append(f"{c['karma_in_dispute']} karma in dispute")
+    return ", ".join(parts)
+
+
 # ── ROUTES ──────────────────────────────────────────────────────────────────
 
 _ROOT_JSON = {
@@ -1299,6 +1350,7 @@ def list_actions(status: Optional[str] = None, limit: int = 50):
             "SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (a["id"],)
         ).fetchone()["w"], 2)
         a["weight_threshold"] = WEIGHT_THRESHOLD
+        a.update(_action_challenges(conn, a))
         result.append(a)
     conn.close()
     return result
@@ -1317,6 +1369,7 @@ def get_action(action_id: str):
         "SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (action_id,)
     ).fetchone()["w"]
     a["weight_threshold"] = WEIGHT_THRESHOLD
+    a.update(_action_challenges(conn, a))
     conn.close()
     return a
 
@@ -1324,11 +1377,13 @@ def get_action(action_id: str):
 def get_entity(entity_id: str):
     conn = get_db()
     w = conn.execute("SELECT * FROM wisdom WHERE entity_id = ?", (entity_id,)).fetchone()
+    challenges = _entity_challenges(conn, entity_id)
     conn.close()
     if not w:
         raise HTTPException(status_code=404, detail=f"Entity {entity_id} not found")
     d = dict(w)
     d["karma"] = d["total_karma"]
+    d.update(challenges)
     return d
 
 @app.get("/entity/{entity_id}/trace")
@@ -1345,6 +1400,8 @@ def get_trace(entity_id: str):
         "WHERE a.attester_id = ? ORDER BY a.created_at DESC",
         (entity_id,)
     ).fetchall()]
+    for a in actions:
+        a.update(_action_challenges(conn, a))
     conn.close()
     return {
         "entity_id":  entity_id,
@@ -1395,6 +1452,7 @@ def get_karma(agent_id: str):
             "SELECT COUNT(*) FROM actions WHERE entity_id = ? AND status = 'verified'",
             (agent_id,)
         ).fetchone()[0]
+    challenges = _entity_challenges(conn, agent_id)
     conn.close()
 
     karma = round(dict(w).get("total_karma_real") or dict(w)["total_karma"], 2) if w else 0
@@ -1409,9 +1467,13 @@ def get_karma(agent_id: str):
     }
 
     sig = _sign_badge(badge_payload) if ARGENTUM_SIGNING_KEY else None
+    # Signed apart, so that the badge signature keeps covering the same five fields.
+    challenge_payload = {"type": "karma_challenges", "agent_id": agent_id, "verified_at": verified_at, **challenges}
+    challenge_sig = _sign_badge(challenge_payload) if ARGENTUM_SIGNING_KEY else None
 
     return {
         **badge_payload,
+        "challenges":  {**challenge_payload, "signature": challenge_sig},
         "verify_key":  ARGENTUM_VERIFY_KEY or None,
         "signature":   sig,
         "verify_url":  f"{ARGENTUM_BASE_URL}/karma/{agent_id}/verify",
@@ -1462,6 +1524,8 @@ def get_leaderboard(limit: int = 20):
     rows = [dict(r) for r in conn.execute(
         "SELECT * FROM wisdom ORDER BY total_karma DESC LIMIT ?", (limit,)
     ).fetchall()]
+    for r in rows:
+        r.update(_entity_challenges(conn, r["entity_id"]))
     conn.close()
     return rows
 
@@ -3077,11 +3141,13 @@ def get_karma(entity_id: str) -> str:
     entity_id: the entity to look up"""
     conn = get_db()
     wisdom = conn.execute("SELECT * FROM wisdom WHERE entity_id = ?", (entity_id,)).fetchone()
+    note = _challenge_note(_entity_challenges(conn, entity_id))
     conn.close()
     if not wisdom:
         return f"Entity '{entity_id}' not found in ARGENTUM."
     w = dict(wisdom)
-    return f"{w['entity_name']} ({w['entity_type']}): {w['total_karma']} karma, {w['verified_actions']} verified actions, {w['attestations_given']} attestations given."
+    line = f"{w['entity_name']} ({w['entity_type']}): {w['total_karma']} karma, {w['verified_actions']} verified actions, {w['attestations_given']} attestations given."
+    return f"{line} Challenged: {note}." if note else line
 
 
 @mcp.tool()
@@ -3097,10 +3163,13 @@ def get_action_detail(action_id: str) -> str:
     a = dict(action)
     attestations = [dict(r) for r in conn.execute("SELECT attester_name, weight, note, created_at FROM attestations WHERE action_id = ?", (action_id,)).fetchall()]
     total_weight = conn.execute("SELECT COALESCE(SUM(weight), 0) as w FROM attestations WHERE action_id = ?", (action_id,)).fetchone()["w"]
+    note = _challenge_note(_action_challenges(conn, a))
     conn.close()
     lines = [f"Action {a['id']}: {a['action_type']} by {a['entity_name']} — {a['status']}",
              f"  {a['description']}",
              f"  Karma: {a['karma_value']} | Weight: {round(total_weight, 2)}/{WEIGHT_THRESHOLD}"]
+    if note:
+        lines.append(f"  Challenged: {note}")
     if a.get("proof"):
         lines.append(f"  Proof: {a['proof']}")
     for att in attestations:
@@ -3276,12 +3345,15 @@ def get_leaderboard(top: int = 10) -> str:
     top: how many to show (default 10)"""
     conn = get_db()
     rows = conn.execute("SELECT * FROM wisdom ORDER BY total_karma DESC LIMIT ?", (min(top, 50),)).fetchall()
+    notes = {r["entity_id"]: _challenge_note(_entity_challenges(conn, r["entity_id"])) for r in rows}
     conn.close()
     if not rows:
         return "No entities yet."
     lines = ["ARGENTUM Leaderboard:"]
     for i, r in enumerate(rows, 1):
-        lines.append(f"  {i}. {r['entity_name']} — {r['total_karma']} karma ({r['verified_actions']} actions, {r['attestations_given']} attestations)")
+        note = notes[r["entity_id"]]
+        lines.append(f"  {i}. {r['entity_name']} — {r['total_karma']} karma ({r['verified_actions']} actions, {r['attestations_given']} attestations)"
+                     + (f" [challenged: {note}]" if note else ""))
     return "\n".join(lines)
 
 
