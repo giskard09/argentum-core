@@ -281,6 +281,11 @@ def init_db():
         max_attestations_per_day  INTEGER NOT NULL,
         minimum_karma_to_dispute  INTEGER NOT NULL
     )""")
+    # The challenge counts on the read paths look these up once per row.
+    for name, on in (("idx_actions_entity", "actions(entity_id)"), ("idx_reports_action", "reports(action_id, status)"),
+                     ("idx_attestations_action", "attestations(action_id)"),
+                     ("idx_attestations_attester", "attestations(attester_id)")):
+        conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {on}")
     conn.commit()
     conn.close()
 
@@ -1520,6 +1525,7 @@ def get_commons(limit: int = 20):
 
 @app.get("/leaderboard")
 def get_leaderboard(limit: int = 20):
+    limit = max(0, min(limit, 500))   # each row costs a few lookups; SQLite reads a negative limit as "all"
     conn = get_db()
     rows = [dict(r) for r in conn.execute(
         "SELECT * FROM wisdom ORDER BY total_karma DESC LIMIT ?", (limit,)
@@ -3344,7 +3350,7 @@ def get_leaderboard(top: int = 10) -> str:
 
     top: how many to show (default 10)"""
     conn = get_db()
-    rows = conn.execute("SELECT * FROM wisdom ORDER BY total_karma DESC LIMIT ?", (min(top, 50),)).fetchall()
+    rows = conn.execute("SELECT * FROM wisdom ORDER BY total_karma DESC LIMIT ?", (max(0, min(top, 50)),)).fetchall()
     notes = {r["entity_id"]: _challenge_note(_entity_challenges(conn, r["entity_id"])) for r in rows}
     conn.close()
     if not rows:

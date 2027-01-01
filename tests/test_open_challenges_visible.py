@@ -118,3 +118,16 @@ def test_text_tools_mention_a_challenge_only_when_there_is_one(env):
     for name, args in calls:
         out = env.tool(name, **args)
         assert "1 open report(s)" in out and "10 karma in dispute" in out, (name, out)
+
+
+def test_a_report_that_is_no_longer_open_does_not_count(env, signing):
+    aid = env.report(verified(env))
+    env.sql("UPDATE reports SET status = 'dismissed'")
+    expect(env, aid, "verified", 0, 0, 0)
+
+
+@pytest.mark.parametrize("limit, rows", [(-1, 0), (1, 1), (10_000, 3)])
+def test_the_leaderboard_limit_is_bounded(env, limit, rows):
+    for who in ("a", "b", "c"):
+        env.give(who, 1)
+    assert len(env.c.get(f"/leaderboard?limit={limit}").json()) == rows
