@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed — open reports show on the read paths; reporting needs a signature (2027-01-01)
+
+- `/action/{id}`, `/actions`, `/entity/{id}`, the trace, `/leaderboard` and three MCP read tools show open reports and the karma at stake. Status and karma do not change.
+- `GET /karma/{agent_id}` adds a `challenges` block with its own signature. The badge signature covers the same five fields as before.
+- Breaking: `POST /action/{action_id}/report` needs a sig_v=2 signature of `reporter_id` and is limited to 5 per minute. Unsigned reports are rejected.
+- New `POST /report/{report_id}/dismiss`: a genesis attestor, with a sig_v=2 signature, not on its own action.
+- The public key lookup escapes the agent id as one path segment.
+- `/leaderboard` returns at most 500 rows.
+
 ### Added — delegation-chain-ref: scope re-acquired after a narrowing hop (2026-12-30)
 
 - Two vectors in `coverage-vectors.json`: a middle hop narrows the scope and the next one widens it again while staying inside the root's scope. Before them, a verifier that compared each hop only with the root hop, or checked only the first pair, passed all 31 vectors that `verify.py` runs.

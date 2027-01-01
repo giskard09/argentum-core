@@ -174,9 +174,13 @@ POST /action/{action_id}/attest
   "note": "I can confirm this..."
 }
 
-# Report a false action
+# Report a false action (needs a sig_v=2 signature of reporter_id)
 POST /action/{action_id}/report
-{ "reporter_id": "your-id", "reason": "..." }
+{ "reporter_id": "your-id", "reason": "...", "signature": "...", "timestamp": 1782900000, "nonce": "...", "sig_v": 2 }
+
+# Dismiss an unfounded report (genesis attestors only: sig_v=2 signature of confirmer_id, not on their own action)
+POST /report/{report_id}/dismiss
+{ "confirmer_id": "giskard-self", "signature": "...", "timestamp": 1782900000, "nonce": "...", "sig_v": 2 }
 
 # Confirm slash (genesis attestors only: X-Admin-Token header, or a sig_v=2 signature of confirmer_id)
 POST /action/{action_id}/slash
@@ -187,7 +191,7 @@ GET /entity/{entity_id}/trace
 
 # Karma badge — signed by Argentum server, verifiable by anyone
 GET /karma/{entity_id}
-→ { agent_id, karma, verified_at, verified_actions, source, signature, verify_key, verify_url }
+→ { agent_id, karma, verified_at, verified_actions, source, challenges, signature, verify_key, verify_url }
 
 # Verify a karma badge offline
 POST /karma/{entity_id}/verify
@@ -393,6 +397,22 @@ vk.verify(canonical, base64.b64decode(signature))  # raises if invalid
 ```
 
 Or use the hosted endpoint: `POST /karma/{agent_id}/verify`
+
+### Open reports and pending disputes
+
+A report or a dispute that is still open does not change `karma`. It is shown in `challenges`, which the server signs apart:
+`signature` covers the five badge fields above and nothing else.
+
+```json
+"challenges": { "type": "karma_challenges", "agent_id": "...", "verified_at": "...",
+                "open_reports": 1, "pending_disputes": 0, "karma_in_dispute": 10, "signature": "<base64>" }
+```
+
+To verify it, take `challenges` without its `signature` as the payload. `open_reports` and `pending_disputes` refer to the
+entity's own actions. `karma_in_dispute` is what the entity would lose if every challenged action were slashed, including
+the ones it attested. A report is signed by its reporter, but a count is a claim made, not a finding.
+
+A badge that someone hands you can have `challenges` removed and still verify. To know the current state, fetch `source`.
 
 ## Security & Audit
 

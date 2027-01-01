@@ -175,8 +175,24 @@ def submit(env):
 
 def report(env):
     aid = env.action(status="verified")
-    r = env.post(f"/action/{aid}/report", {"reporter_id": GENESIS, "reason": "x"})
-    assert r.json()["signed"] is False and env.status(aid) == "verified"
+    path = f"/action/{aid}/report"
+    for who in (GENESIS, "friend", "stranger"):
+        _refused(env, path, {"reporter_id": who, "reason": "x"}, 403)
+    assert env.signed(path, "friend", {"reporter_id": "friend", "reason": "x"}, v=1).status_code == 403
+    assert env.sql("SELECT * FROM reports") == []
+    r = env.signed(path, "friend", {"reporter_id": "friend", "reason": "x"})
+    assert r.json()["signed"] is True and env.status(aid) == "verified"
+
+
+def dismiss(env):
+    env.report(env.action(status="verified"))
+    rid = env.sql("SELECT id FROM reports")[0]["id"]
+    path = f"/report/{rid}/dismiss"
+    _refused(env, path, {"confirmer_id": GENESIS}, 403)
+    _refused(env, path, {"confirmer_id": GENESIS}, 403, headers=ADMIN)
+    _refused(env, path, {"confirmer_id": "stranger"}, 403)
+    assert env.signed(path, "friend", {"confirmer_id": "friend"}).status_code == 403
+    assert env.sql("SELECT status FROM reports")[0]["status"] == "open"
 
 
 def execute(env):
@@ -270,7 +286,8 @@ ROUTES = {
     "/external/trail": ("api_key", api_key("/external/trail", {"action_ref": "0" * 64}, 401)),
     "/nexus/trail": ("none: action_ref must match its preimage, daily quota; credit needs api_key", nexus),
     "/action/submit": ("none: stays pending, no karma, signed=false", submit),
-    "/action/{action_id}/report": ("none: opens a report, changes no status, signed=false", report),
+    "/action/{action_id}/report": ("sig_v=2 of the reporter; changes no status", report),
+    "/report/{report_id}/dismiss": ("genesis id with sig_v=2, not on its own action", dismiss),
     "/action/{action_id}/invoice": ("none: only creates an invoice for an existing action", invoice),
     "/payg/account": ("none: one account per id, no genesis ids, no credit, no source", account),
     "/trails": ("none: no karma, signed=false", register),
