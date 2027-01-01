@@ -36,9 +36,14 @@ def test_canonicalization_vectors_differ_from_sort_keys():
 
 
 def test_every_negative_vector_names_a_failure_mode():
-    for v in _vectors():
-        if v["expected"] == "FAIL":
-            assert v.get("failure_mode"), v["id"]
+    """In the six files verify.py runs: without one, the reason of a FAIL or NOT_ASSESSED is not checked."""
+    files = ("vectors.json", "cross-org-vectors.json", "replay-vectors.json", "key-completeness-vectors.json",
+             "small-order-key-vectors.json", "coverage-vectors.json")
+    for name in files:
+        for v in json.loads((HERE / name).read_text())["vectors"]:
+            expected = v["expected"] if isinstance(v["expected"], list) else [v["expected"]]
+            if expected != ["PASS"]:
+                assert v.get("failure_mode"), (name, v["id"])
 
 
 def test_verifier_passes_every_vector_file():
@@ -50,4 +55,4 @@ def test_verifier_passes_every_vector_file():
 def test_every_mutant_is_caught():
     r = subprocess.run([sys.executable, "-B", "-I", str(HERE / "mutants.py")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "37/37 caught" in r.stdout
+    assert "38/38 caught" in r.stdout

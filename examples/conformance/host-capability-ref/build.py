@@ -46,6 +46,7 @@ def build() -> dict:
                                "without the algorithm cannot confirm it and must not reject it.",
                 "expected": ["PASS", "NOT_ASSESSED"],
                 "expected_by_host": {"capable": "PASS", "incapable": "NOT_ASSESSED"},
+                "not_assessed_reason": f"capability_unavailable:{SCHEME}",
                 "artifact": artifact(base),
             },
             {
@@ -55,6 +56,7 @@ def build() -> dict:
                 "expected": ["FAIL", "NOT_ASSESSED"],
                 "expected_by_host": {"capable": "FAIL", "incapable": "NOT_ASSESSED"},
                 "failure_mode": "signature_invalid",
+                "not_assessed_reason": f"capability_unavailable:{SCHEME}",
                 "artifact": artifact(base, corrupt_sig=True),
             },
             {

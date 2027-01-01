@@ -313,8 +313,8 @@ def evaluate_vector(vector: dict, pubkeys: dict | None = None, seen_registry: "S
 def run_file(vectors_path: Path):
     """`expected` is a verdict or a list of acceptable verdicts. A vector may carry its
     own `pubkeys`, `keys_are_complete`, and `enforce_scope_narrowing`; otherwise the
-    file-level ones apply (default: not declared complete, narrowing not enforced). An
-    expected FAIL also has to fail for its `failure_mode`."""
+    file-level ones apply (default: not declared complete, narrowing not enforced). A FAIL
+    or NOT_ASSESSED verdict also has to come with the vector's `failure_mode` as a reason."""
     data = json.loads(vectors_path.read_text())
     vectors = data["vectors"]
     seen_registry = SeenRegistry()
@@ -334,8 +334,9 @@ def run_file(vectors_path: Path):
 
         ok = verdict in expected
         mode = v.get("failure_mode")
-        if ok and verdict == "FAIL" and mode:
-            ok = any(f.startswith(mode) for f in failures)
+        reasons = {"FAIL": failures, "NOT_ASSESSED": not_assessed}.get(verdict)
+        if ok and mode and reasons is not None:
+            ok = any(r.startswith(mode) for r in reasons)
 
         status = "PASS" if ok else "FAIL"
         marker = "✓" if ok else "✗"

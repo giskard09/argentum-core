@@ -84,7 +84,16 @@ def _mutant_signature_always_valid(orig):
     return lambda msg, pubkey, sig: True
 
 
+def _mutant_wrong_reason(orig):
+    def f(artifact, capabilities):
+        verdict, failures, not_assessed = orig(artifact, capabilities)
+        return verdict, failures, [f"wrong_reason: {r}" for r in not_assessed]
+    return f
+
+
 MUTANTS = {
+    "not_assessed_for_another_reason": ("evaluate", _mutant_wrong_reason, {
+        ("hc-001-valid-signature", "incapable"), ("hc-002-invalid-signature", "incapable")}),
     "missing_capability_is_bad_signature": ("evaluate", _mutant_collapse, {
         ("hc-001-valid-signature", "incapable"), ("hc-002-invalid-signature", "incapable")}),
     "missing_capability_fails_open": ("evaluate", _mutant_fail_open, {

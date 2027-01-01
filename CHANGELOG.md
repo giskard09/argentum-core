@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed — conformance: the reason of a NOT_ASSESSED verdict is checked (2027-01-01)
+
+- `delegation-chain-ref/verify.py` compared `failure_mode` only on a FAIL, so a verifier that reported NOT_ASSESSED for another reason passed every vector. The two NOT_ASSESSED vectors now declare `failure_mode: hop_signature_not_assessed`, and `mutants.py` has that mutant.
+- `host-capability-ref`: same gap. `hc-001` and `hc-002` now declare `not_assessed_reason`.
+- `delegation-chain-ref/leaf-screen-halt/verify.py` computed whether the reason matched and did not use it; it does now.
+- No verdict changes; `SHA256SUMS` and the conformance export are regenerated.
+
 ### Changed — open reports show on the read paths; reporting needs a signature (2027-01-01)
 
 - `/action/{id}`, `/actions`, `/entity/{id}`, the trace, `/leaderboard` and three MCP read tools show open reports and the karma at stake. Status and karma do not change.
