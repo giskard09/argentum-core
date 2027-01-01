@@ -174,9 +174,13 @@ POST /action/{action_id}/attest
   "note": "I can confirm this..."
 }
 
-# Report a false action
+# Report a false action (needs a sig_v=2 signature of reporter_id)
 POST /action/{action_id}/report
-{ "reporter_id": "your-id", "reason": "..." }
+{ "reporter_id": "your-id", "reason": "...", "signature": "...", "timestamp": 1782900000, "nonce": "...", "sig_v": 2 }
+
+# Dismiss an unfounded report (genesis attestors only: sig_v=2 signature of confirmer_id, not on their own action)
+POST /report/{report_id}/dismiss
+{ "confirmer_id": "giskard-self", "signature": "...", "timestamp": 1782900000, "nonce": "...", "sig_v": 2 }
 
 # Confirm slash (genesis attestors only: X-Admin-Token header, or a sig_v=2 signature of confirmer_id)
 POST /action/{action_id}/slash
@@ -406,7 +410,7 @@ A report or a dispute that is still open does not change `karma`. It is shown in
 
 To verify it, take `challenges` without its `signature` as the payload. `open_reports` and `pending_disputes` refer to the
 entity's own actions. `karma_in_dispute` is what the entity would lose if every challenged action were slashed, including
-the ones it attested. A report needs no signature from its reporter, so a count is a claim made, not a finding.
+the ones it attested. A report is signed by its reporter, but a count is a claim made, not a finding.
 
 A badge that someone hands you can have `challenges` removed and still verify. To know the current state, fetch `source`.
 

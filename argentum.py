@@ -225,6 +225,10 @@ def init_db():
         resolved_at  TEXT,
         FOREIGN KEY (action_id) REFERENCES actions(id)
     )""")
+    try:
+        conn.execute("ALTER TABLE reports ADD COLUMN resolved_by TEXT")   # who dismissed it
+    except sqlite3.OperationalError:
+        pass  # column already exists
     conn.execute("""
     CREATE TABLE IF NOT EXISTS trails (
         id              TEXT PRIMARY KEY,
@@ -2049,8 +2053,16 @@ async def payment_webhook(request: Request):
 # ── SLASHING ────────────────────────────────────────────────────────────────
 
 @app.post("/action/{action_id}/report")
+@limiter.limit("5/minute")
 def report_action(request: Request, action_id: str, req: ReportRequest, _body=Depends(_capture_body)):
-    """Anyone can report a verified action as false. Opens a slash investigation."""
+    """Reports a verified action as false. Opens a slash investigation.
+    Requires a sig_v=2 signature of reporter_id: the open count is published under the server's signature."""
+    if _is_genesis(req.reporter_id):
+        signed = _require_genesis_proof(request, req, req.reporter_id)
+    else:
+        signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
+        if not signed or _sig_used(request) != agent_signing.SIG_V2:
+            raise HTTPException(403, "Reporting an action requires a valid sig_v=2 signature of reporter_id")
     conn = get_db()
     action = conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
     if not action:
@@ -2069,7 +2081,6 @@ def report_action(request: Request, action_id: str, req: ReportRequest, _body=De
     if existing:
         conn.close()
         raise HTTPException(400, "Already reported")
-    signed = _verify_agent_signature(req.reporter_id, req.signature, req.timestamp, req.nonce, request, req.sig_v)
     report_id = str(uuid.uuid4())[:8]
     conn.execute(
         "INSERT INTO reports (id, action_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)",
@@ -2124,6 +2135,34 @@ def confirm_slash(request: Request, action_id: str, req: SlashConfirmRequest, _b
         "attestors_slashed": n_attestors,
         "message":       f"Action slashed. Poster lost {slash_amount} karma. {n_attestors} attestor(s) lost {ACTION_TYPES['WITNESS']['karma']} karma each."
     }
+
+
+@app.post("/report/{report_id}/dismiss")
+@limiter.limit("10/minute")
+def dismiss_report(request: Request, report_id: str, req: SlashConfirmRequest, _body=Depends(_capture_body)):
+    """Closes an open report as unfounded. Changes no status and no karma; the report stays listed as 'dismissed'.
+    Requires a sig_v=2 signature of a genesis attestor (X-Admin-Token is not enough), on an action that is not its own."""
+    if not _is_genesis(req.confirmer_id):
+        raise HTTPException(403, "Only genesis attestors can dismiss a report")
+    _require_genesis_proof(request, req, req.confirmer_id)
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        report = conn.execute(
+            "SELECT r.status, r.action_id, a.entity_id FROM reports r JOIN actions a ON a.id = r.action_id "
+            "WHERE r.id = ?", (report_id,)).fetchone()
+        if not report:
+            raise HTTPException(404, "Report not found")
+        if _same_identity(report["entity_id"], req.confirmer_id):
+            raise HTTPException(403, "Cannot dismiss a report on your own action")
+        if report["status"] != "open":
+            raise HTTPException(400, f"Report already {report['status']}")
+        conn.execute("UPDATE reports SET status = 'dismissed', resolved_at = ?, resolved_by = ? WHERE id = ?",
+                     (now(), req.confirmer_id, report_id))
+        conn.commit()
+    finally:
+        conn.close()   # closing rolls back whatever was not committed
+    return {"report_id": report_id, "action_id": report["action_id"], "status": "dismissed"}
 
 
 @app.get("/reports")

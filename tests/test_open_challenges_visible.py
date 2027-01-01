@@ -6,7 +6,7 @@ import pytest
 from nacl.signing import SigningKey
 
 from tests.test_dispute_slash_and_quota import dispute, rule
-from tests.test_route_identity_matrix import GENESIS, env  # noqa: F401  (fixture)
+from tests.test_route_identity_matrix import ADMIN, GENESIS, env  # noqa: F401  (fixture)
 
 BADGE_FIELDS = ("agent_id", "karma", "verified_at", "verified_actions", "source")
 
@@ -131,3 +131,28 @@ def test_the_leaderboard_limit_is_bounded(env, limit, rows):
     for who in ("a", "b", "c"):
         env.give(who, 1)
     assert len(env.c.get(f"/leaderboard?limit={limit}").json()) == rows
+
+
+def dismiss(env, aid, by=GENESIS):
+    rid = env.sql("SELECT id FROM reports WHERE action_id = ?", aid)[0]["id"]
+    return env.signed(f"/report/{rid}/dismiss", by, {"confirmer_id": by})
+
+
+def test_a_dismissed_report_leaves_the_reads_and_stays_listed(env, signing):
+    aid = env.report(verified(env))
+    assert dismiss(env, aid).status_code == 200
+    expect(env, aid, "verified", 0, 0, 0)
+    listed = env.c.get("/reports").json()[0]
+    assert (listed["status"], listed["resolved_by"], bool(listed["resolved_at"])) == ("dismissed", GENESIS, True)
+    assert dismiss(env, aid).status_code == 400
+    assert env.post(f"/action/{aid}/slash", {"confirmer_id": GENESIS}, ADMIN).status_code == 400
+
+
+def test_nobody_dismisses_a_report_on_their_own_action(env):
+    aid = env.report(env.action(owner=GENESIS, status="verified"))
+    assert dismiss(env, aid).status_code == 403
+    assert env.sql("SELECT status FROM reports")[0]["status"] == "open"
+
+
+def test_dismissing_an_unknown_report_is_404(env):
+    assert env.signed("/report/nope/dismiss", GENESIS, {"confirmer_id": GENESIS}).status_code == 404
