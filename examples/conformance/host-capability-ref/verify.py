@@ -57,11 +57,13 @@ def evaluate(artifact: dict, capabilities: set) -> tuple[str, list[str], list[st
     return "PASS", failures, not_assessed
 
 
-def score(v: dict, host: str, verdict: str, failures: list[str]) -> bool:
+def score(v: dict, host: str, verdict: str, failures: list[str], not_assessed: list[str]) -> bool:
     if verdict != v["expected_by_host"][host] or verdict not in v["expected"]:
         return False
     if verdict == "FAIL" and v.get("failure_mode"):
         return any(f.startswith(v["failure_mode"]) for f in failures)
+    if verdict == "NOT_ASSESSED":   # a vector that can be NOT_ASSESSED has to say why
+        return any(r.startswith(v["not_assessed_reason"] + ":") for r in not_assessed)
     return True
 
 
@@ -71,8 +73,8 @@ def run() -> list[tuple[str, str, str, bool]]:
     for v in data["vectors"]:
         consistent = set(v["expected_by_host"].values()) <= set(v["expected"])
         for host, caps in HOSTS.items():
-            verdict, failures, _ = evaluate(v["artifact"], caps)
-            results.append((v["id"], host, verdict, consistent and score(v, host, verdict, failures)))
+            verdict, failures, not_assessed = evaluate(v["artifact"], caps)
+            results.append((v["id"], host, verdict, consistent and score(v, host, verdict, failures, not_assessed)))
     return results
 
 

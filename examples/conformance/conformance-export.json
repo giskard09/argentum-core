@@ -1,6 +1,6 @@
 {
   "export_version": "conformance-export-v0-draft",
-  "generated_at": "2026-12-31T01:22:50.000Z",
+  "generated_at": "2027-01-01T14:56:20.000Z",
   "generated_by": "examples/conformance/build_export.py",
   "source_repo": "giskard09/argentum-core",
   "note": "Draft aggregation of every conformance vector set in this repo. Public discovery route and final field-naming convention are deliberately NOT decided here — pending convergence with Kenneives/CTEF (agentgraph.co/.well-known/cte-test-vectors.json pattern, A2A#1628) so the ecosystem doesn't end up with two competing conventions. Each set's `files` map preserves the original vectors.json/fixture.json bytes unmodified.",
@@ -4950,6 +4950,7 @@
               "id": "cov-not-assessed-001",
               "description": "Signed hops, no keys in the key set the caller gives and the set is not declared complete: the signatures are not assessed. NOT_ASSESSED, and the chain_id is NOT recorded (the submission was not accepted).",
               "expected": "NOT_ASSESSED",
+              "failure_mode": "hop_signature_not_assessed",
               "chain_artifact": {
                 "chain_id": "cov-not-assessed",
                 "hops": [
@@ -5648,6 +5649,7 @@
               "expected": [
                 "NOT_ASSESSED"
               ],
+              "failure_mode": "hop_signature_not_assessed",
               "pubkeys": {
                 "test-kc-a": "aeUeNw5msVlGmTYWqpILuu66srzNYAkOJvyBGTcHaoE=",
                 "test-kc-c": "ZaIe6WzJGCvkMm2gfGkVY+hpiLsGne8k19UjLXxuqFM="
@@ -10669,6 +10671,7 @@
                 "capable": "PASS",
                 "incapable": "NOT_ASSESSED"
               },
+              "not_assessed_reason": "capability_unavailable:bip340-schnorr-secp256k1",
               "artifact": {
                 "preimage": {
                   "schema": "host-capability-ref.v1",
@@ -10695,6 +10698,7 @@
                 "incapable": "NOT_ASSESSED"
               },
               "failure_mode": "signature_invalid",
+              "not_assessed_reason": "capability_unavailable:bip340-schnorr-secp256k1",
               "artifact": {
                 "preimage": {
                   "schema": "host-capability-ref.v1",

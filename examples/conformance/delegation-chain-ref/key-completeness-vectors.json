@@ -48,6 +48,7 @@
       "expected": [
         "NOT_ASSESSED"
       ],
+      "failure_mode": "hop_signature_not_assessed",
       "pubkeys": {
         "test-kc-a": "aeUeNw5msVlGmTYWqpILuu66srzNYAkOJvyBGTcHaoE=",
         "test-kc-c": "ZaIe6WzJGCvkMm2gfGkVY+hpiLsGne8k19UjLXxuqFM="

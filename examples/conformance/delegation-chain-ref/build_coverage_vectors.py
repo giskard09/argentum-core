@@ -161,7 +161,7 @@ SIGNED_HOPS = [(A, B, "mycelium:payment"), (B, C, "mycelium:payment")]
 V.append(chain_and_vector(
     "cov-not-assessed-001",
     "Signed hops, no keys in the key set the caller gives and the set is not declared complete: the signatures are not assessed. NOT_ASSESSED, and the chain_id is NOT recorded (the submission was not accepted).",
-    SIGNED_HOPS, expected="NOT_ASSESSED", chain_id="cov-not-assessed", signed=True, extra={"pubkeys": {}}))
+    SIGNED_HOPS, expected="NOT_ASSESSED", failure_mode="hop_signature_not_assessed", chain_id="cov-not-assessed", signed=True, extra={"pubkeys": {}}))
 V.append(chain_and_vector(
     "cov-not-assessed-then-accepted-001",
     "The same chain as cov-not-assessed-001, now with the keys. The signatures verify, so it is PASS. It must not be reported as a replay: the earlier submission was not accepted and recorded nothing.",

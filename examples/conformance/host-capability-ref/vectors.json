@@ -13,6 +13,7 @@
         "capable": "PASS",
         "incapable": "NOT_ASSESSED"
       },
+      "not_assessed_reason": "capability_unavailable:bip340-schnorr-secp256k1",
       "artifact": {
         "preimage": {
           "schema": "host-capability-ref.v1",
@@ -39,6 +40,7 @@
         "incapable": "NOT_ASSESSED"
       },
       "failure_mode": "signature_invalid",
+      "not_assessed_reason": "capability_unavailable:bip340-schnorr-secp256k1",
       "artifact": {
         "preimage": {
           "schema": "host-capability-ref.v1",

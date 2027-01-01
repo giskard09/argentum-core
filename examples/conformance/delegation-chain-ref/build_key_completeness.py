@@ -110,6 +110,7 @@ def build() -> dict:
                 "signed but cannot be checked here. FAIL would claim a finding the verifier did "
                 "not make.",
                 ["NOT_ASSESSED"], "chain-kc-002", ("test-kc-a", "test-kc-c"),
+                failure_mode="hop_signature_not_assessed",
             ),
             vector(
                 "kc-003-key-absent-declared-complete",

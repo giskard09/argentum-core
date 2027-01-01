@@ -43,6 +43,9 @@ python3 build.py --check   # vectors.json is byte-reproducible
 python3 verify.py          # scores every vector on both hosts
 ```
 
-`tests/test_host_capability_ref.py` also runs five mutants of the verifier.
+A vector that can be `NOT_ASSESSED` names the reason in `not_assessed_reason`,
+and the verdict without that reason does not score.
+
+`tests/test_host_capability_ref.py` also runs six mutants of the verifier.
 It asserts the exact (vector, host) cases each mutant turns red, and each
 vector is caught by at least one mutant.

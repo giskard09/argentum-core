@@ -56,6 +56,7 @@ MUTANTS = {
 "replay-recorded-even-on-failure": ("        elif not failures and not not_assessed:", "        else:"),
 "replay-recorded-when-not-assessed": ("        elif not failures and not not_assessed:", "        elif not failures:"),
 "replay-record-drops-refs": ("self.delegation_refs.update(hop_delegation_refs)", "pass"),
+"not-assessed-wrong-reason": ('f"hop_signature_not_assessed at hop', 'f"wrong_reason: hop_signature_not_assessed at hop'),
 "not-assessed-never-verdict": ('    if not_assessed:\n        return "NOT_ASSESSED"', '    if False:\n        return "NOT_ASSESSED"'),
 "jcs-back-to-sort_keys": ('    return jcs_bytes(obj).decode("utf-8")', '    return json.dumps(obj, separators=(",", ":"), sort_keys=True, ensure_ascii=False)'),
 "jcs-out-of-profile-not-reported": ("    except (ValueError, TypeError) as e:\n        expected_dcr = None", "    except KeyError as e:\n        expected_dcr = None"),

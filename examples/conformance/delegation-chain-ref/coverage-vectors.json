@@ -361,6 +361,7 @@
       "id": "cov-not-assessed-001",
       "description": "Signed hops, no keys in the key set the caller gives and the set is not declared complete: the signatures are not assessed. NOT_ASSESSED, and the chain_id is NOT recorded (the submission was not accepted).",
       "expected": "NOT_ASSESSED",
+      "failure_mode": "hop_signature_not_assessed",
       "chain_artifact": {
         "chain_id": "cov-not-assessed",
         "hops": [

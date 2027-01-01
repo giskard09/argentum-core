@@ -125,10 +125,11 @@ def main():
         expected = v["expected"]
         conforms, failures = verify_vector(v)
 
+        mode = v.get("failure_mode", "?")
         if expected == "PASS":
             ok = conforms
-        else:
-            ok = not conforms
+        else:   # rejected, and for the declared reason
+            ok = not conforms and any(mode.replace("_", " ") in f or mode in f for f in failures)
 
         status = "PASS" if ok else "FAIL"
         marker = "✓" if ok else "✗"
@@ -139,10 +140,10 @@ def main():
                 for f in failures:
                     print(f"         unexpected failure: {f}")
             elif expected == "FAIL" and conforms:
-                print(f"         expected FAIL ({v.get('failure_mode', '?')}) but verifier accepted it")
+                print(f"         expected FAIL ({mode}) but verifier accepted it")
+            elif expected == "FAIL":
+                print(f"         expected {mode}, got: {failures[0]}")
         elif not conforms and expected == "FAIL":
-            mode = v.get("failure_mode", "?")
-            matched = any(mode.replace("_", " ") in f or mode in f for f in failures)
             print(f"         correctly rejected: {failures[0]}")
 
         if ok:
